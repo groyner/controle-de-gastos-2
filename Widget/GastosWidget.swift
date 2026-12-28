@@ -64,3 +64,43 @@ struct GastosWidgetView: View {
 
             Text(BudgetStore.formatBRL(entry.spent))
                 .font(.system(size: family == .systemSmall ? 22 : 28, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.white)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+
+            Text("de \(BudgetStore.formatBRL(entry.limit))")
+                .font(.caption)
+                .foregroundStyle(Color.secondary)
+
+            ProgressView(value: min(entry.progress, 1.0))
+                .tint(statusColor)
+
+            if family != .systemSmall {
+                Text(
+                    entry.remaining >= 0
+                        ? "Disponível: \(BudgetStore.formatBRL(entry.remaining))"
+                        : "Excedido em \(BudgetStore.formatBRL(abs(entry.remaining)))"
+                )
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(entry.remaining >= 0 ? Color.secondary : Color.red)
+            }
+        }
+        .containerBackground(for: .widget) {
+            Color(red: 13/255, green: 17/255, blue: 28/255)
+        }
+    }
+}
+
+@main
+struct GastosWidget: Widget {
+    let kind: String = "GastosWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: BudgetProvider()) { entry in
+            GastosWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Limite de Gastos")
+        .description("Mostra o quanto você já consumiu do seu limite mensal.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}

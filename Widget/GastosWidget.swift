@@ -81,7 +81,7 @@ struct GastosWidgetView: View {
                         : "Excedido em \(BudgetStore.formatBRL(abs(entry.remaining)))"
                 )
                 .font(.caption2.weight(.medium))
-                .foregroundStyle(entry.remaining >= 0 ? .secondary : .red)
+                .foregroundStyle(entry.remaining >= 0 ? Color.secondary : Color.red)
             }
         }
         .containerBackground(for: .widget) {

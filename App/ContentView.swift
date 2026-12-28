@@ -10,6 +10,7 @@ struct ContentView: View {
     @State private var selectedDate: Date = Date()
     @State private var installments: Int = 1
 
+    @State private var confirmingDeleteID: UUID? = nil
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
@@ -296,6 +297,14 @@ struct ContentView: View {
                                                 .font(.caption)
                                                 .foregroundStyle(Color.white.opacity(0.55))
                                         }
+                                        .contentShape(Rectangle())
+                                        .onTapGesture {
+                                            if confirmingDeleteID != nil {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    confirmingDeleteID = nil
+                                                }
+                                            }
+                                        }
 
                                         Spacer()
 
@@ -303,19 +312,42 @@ struct ContentView: View {
                                             .font(.body.weight(.bold))
                                             .foregroundStyle(Color.white)
 
-                                        Button {
-                                            store.deleteExpense(id: item.id)
-                                        } label: {
-                                            Image(systemName: "xmark")
-                                                .font(.system(size: 11, weight: .bold))
-                                                .foregroundStyle(Color.white.opacity(0.7))
-                                                .frame(width: 28, height: 28)
-                                                .background(cardColor)
-                                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 8)
-                                                        .stroke(borderColor, lineWidth: 1)
-                                                )
+                                        if confirmingDeleteID == item.id {
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    store.deleteExpense(id: item.id)
+                                                    confirmingDeleteID = nil
+                                                }
+                                            } label: {
+                                                Text("Apagar?")
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundStyle(Color.white)
+                                                    .padding(.horizontal, 10)
+                                                    .frame(height: 30)
+                                                    .background(cardColor)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 8)
+                                                            .stroke(borderColor, lineWidth: 1)
+                                                    )
+                                            }
+                                        } else {
+                                            Button {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    confirmingDeleteID = item.id
+                                                }
+                                            } label: {
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 11, weight: .bold))
+                                                    .foregroundStyle(Color.white.opacity(0.7))
+                                                    .frame(width: 30, height: 30)
+                                                    .background(cardColor)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                                    .overlay(
+                                                        RoundedRectangle(cornerRadius: 8)
+                                                            .stroke(borderColor, lineWidth: 1)
+                                                    )
+                                            }
                                         }
                                     }
                                     .padding(.vertical, 10)
@@ -355,12 +387,14 @@ struct ContentView: View {
     }
 
     private func changeMonth(by value: Int) {
+        confirmingDeleteID = nil
         if let newDate = Calendar.current.date(byAdding: .month, value: value, to: selectedMonth) {
             selectedMonth = newDate
         }
     }
 
     private func handleAdd() {
+        confirmingDeleteID = nil
         guard let value = parseValue(amountText), value > 0 else { return }
         store.addExpense(
             title: descriptionText,
@@ -369,7 +403,6 @@ struct ContentView: View {
             category: selectedCategory,
             installments: installments
         )
-        // Vai automaticamente para o mês da data escolhida
         selectedMonth = selectedDate
         amountText = ""
         descriptionText = ""

@@ -1,13 +1,8 @@
 import SwiftUI
 
-struct PendingApplePayExpense: Identifiable {
-    let id = UUID()
-    let amountText: String
-    let title: String
-}
-
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
+    @ObservedObject private var intentRouter = PendingIntentRouter.shared
 
     @State private var selectedMonth: Date = Date()
     @State private var amountText: String = ""
@@ -18,7 +13,6 @@ struct ContentView: View {
 
     @State private var confirmingDeleteID: UUID? = nil
     @State private var editingExpense: Expense? = nil
-    @State private var pendingApplePay: PendingApplePayExpense? = nil
     @State private var showCategoriesSheet = false
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
@@ -415,7 +409,7 @@ struct ContentView: View {
         .onOpenURL { url in
             handleIncomingURL(url)
         }
-        .sheet(item: $pendingApplePay) { pending in
+        .sheet(item: $intentRouter.pendingExpense) { pending in
             ApplePayConfirmSheet(
                 pending: pending,
                 defaultCategory: selectedCategoryName
@@ -458,17 +452,7 @@ struct ContentView: View {
         let rawAmount = items.first(where: { $0.name == "valor" })?.value ?? ""
         let rawDesc = items.first(where: { $0.name == "descricao" })?.value ?? ""
 
-        let formattedAmount: String
-        if let parsed = parseValue(rawAmount), parsed > 0 {
-            formattedAmount = String(format: "%.2f", parsed).replacingOccurrences(of: ".", with: ",")
-        } else {
-            formattedAmount = rawAmount
-        }
-
-        pendingApplePay = PendingApplePayExpense(
-            amountText: formattedAmount,
-            title: rawDesc.trimmingCharacters(in: .whitespacesAndNewlines)
-        )
+        intentRouter.trigger(rawAmount: rawAmount, rawDescription: rawDesc)
     }
 
     private func syncSelectedCategory() {

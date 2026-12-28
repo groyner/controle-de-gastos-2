@@ -6,11 +6,13 @@ struct ContentView: View {
     @State private var selectedMonth: Date = Date()
     @State private var amountText: String = ""
     @State private var descriptionText: String = ""
-    @State private var selectedCategory: ExpenseCategory = .alimentacao
+    @State private var selectedCategoryName: String = "Alimentação"
     @State private var selectedDate: Date = Date()
     @State private var installments: Int = 1
 
     @State private var confirmingDeleteID: UUID? = nil
+    @State private var editingExpense: Expense? = nil
+    @State private var showCategoriesSheet = false
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
@@ -30,7 +32,7 @@ struct ContentView: View {
         store.totalSpent(for: selectedMonth)
     }
 
-    private var categoryBreakdown: [(category: ExpenseCategory, total: Double)] {
+    private var categoryBreakdown: [(name: String, color: Color, total: Double)] {
         store.categoryTotals(for: selectedMonth)
     }
 
@@ -137,14 +139,23 @@ struct ContentView: View {
                                 )
 
                             Menu {
-                                ForEach(ExpenseCategory.allCases) { cat in
-                                    Button(cat.rawValue) {
-                                        selectedCategory = cat
+                                ForEach(store.categories) { cat in
+                                    Button(cat.name) {
+                                        selectedCategoryName = cat.name
                                     }
                                 }
+                                Divider()
+                                Button {
+                                    showCategoriesSheet = true
+                                } label: {
+                                    Label("Gerenciar categorias...", systemImage: "slider.horizontal.3")
+                                }
                             } label: {
-                                HStack {
-                                    Text(selectedCategory.rawValue)
+                                HStack(spacing: 8) {
+                                    Circle()
+                                        .fill(store.color(for: selectedCategoryName))
+                                        .frame(width: 8, height: 8)
+                                    Text(selectedCategoryName)
                                         .foregroundStyle(Color.white)
                                         .lineLimit(1)
                                     Spacer()
@@ -234,9 +245,19 @@ struct ContentView: View {
 
                     // Seção: Por categoria
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Por categoria")
-                            .font(.headline.weight(.bold))
-                            .foregroundStyle(Color.white)
+                        HStack {
+                            Text("Por categoria")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(Color.white)
+                            Spacer()
+                            Button {
+                                showCategoriesSheet = true
+                            } label: {
+                                Text("Gerenciar")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(accentButton)
+                            }
+                        }
 
                         if categoryBreakdown.isEmpty {
                             Text("Sem gastos neste mês.")
@@ -244,10 +265,10 @@ struct ContentView: View {
                                 .foregroundStyle(Color.white.opacity(0.5))
                         } else {
                             let maxCat = categoryBreakdown.first?.total ?? 1
-                            ForEach(categoryBreakdown, id: \.category) { entry in
+                            ForEach(categoryBreakdown, id: \.name) { entry in
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack {
-                                        Text(entry.category.rawValue)
+                                        Text(entry.name)
                                             .font(.subheadline)
                                             .foregroundStyle(Color.white)
                                         Spacer()
@@ -259,7 +280,7 @@ struct ContentView: View {
                                     GeometryReader { geo in
                                         let ratio = max(0.05, entry.total / maxCat)
                                         Capsule()
-                                            .fill(entry.category.color)
+                                            .fill(entry.color)
                                             .frame(width: geo.size.width * ratio, height: 8)
                                     }
                                     .frame(height: 8)
@@ -285,7 +306,7 @@ struct ContentView: View {
                                 ForEach(Array(monthExpenses.enumerated()), id: \.element.id) { index, item in
                                     HStack(spacing: 12) {
                                         RoundedRectangle(cornerRadius: 2)
-                                            .fill(item.category.color)
+                                            .fill(store.color(for: item.category))
                                             .frame(width: 4, height: 42)
 
                                         VStack(alignment: .leading, spacing: 3) {
@@ -293,24 +314,34 @@ struct ContentView: View {
                                                 .font(.body.weight(.medium))
                                                 .foregroundStyle(Color.white)
                                                 .lineLimit(1)
-                                            Text("\(BudgetStore.formatDateShort(item.date)), \(item.category.rawValue)")
+                                            Text("\(BudgetStore.formatDateShort(item.date)), \(item.category)")
                                                 .font(.caption)
                                                 .foregroundStyle(Color.white.opacity(0.55))
                                         }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
                                         .contentShape(Rectangle())
                                         .onTapGesture {
                                             if confirmingDeleteID != nil {
                                                 withAnimation(.easeInOut(duration: 0.15)) {
                                                     confirmingDeleteID = nil
                                                 }
+                                            } else {
+                                                editingExpense = item
                                             }
                                         }
-
-                                        Spacer()
 
                                         Text(BudgetStore.formatBRL(item.amount))
                                             .font(.body.weight(.bold))
                                             .foregroundStyle(Color.white)
+                                            .onTapGesture {
+                                                if confirmingDeleteID != nil {
+                                                    withAnimation(.easeInOut(duration: 0.15)) {
+                                                        confirmingDeleteID = nil
+                                                    }
+                                                } else {
+                                                    editingExpense = item
+                                                }
+                                            }
 
                                         if confirmingDeleteID == item.id {
                                             Button {
@@ -368,6 +399,20 @@ struct ContentView: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .onAppear {
+            syncSelectedCategory()
+        }
+        .onChange(of: store.categories) { _, _ in
+            syncSelectedCategory()
+        }
+        .sheet(item: $editingExpense) { expense in
+            EditExpenseSheet(expense: expense)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showCategoriesSheet) {
+            ManageCategoriesSheet()
+                .environmentObject(store)
+        }
         .alert("Limite Mensal", isPresented: $showLimitAlert) {
             TextField("Novo limite (ex: 3000)", text: $newLimitText)
                 .keyboardType(.decimalPad)
@@ -386,6 +431,13 @@ struct ContentView: View {
         }
     }
 
+    private func syncSelectedCategory() {
+        if !store.categories.contains(where: { $0.name == selectedCategoryName }),
+           let first = store.categories.first {
+            selectedCategoryName = first.name
+        }
+    }
+
     private func changeMonth(by value: Int) {
         confirmingDeleteID = nil
         if let newDate = Calendar.current.date(byAdding: .month, value: value, to: selectedMonth) {
@@ -400,7 +452,7 @@ struct ContentView: View {
             title: descriptionText,
             totalAmount: value,
             date: selectedDate,
-            category: selectedCategory,
+            category: selectedCategoryName,
             installments: installments
         )
         selectedMonth = selectedDate
@@ -417,5 +469,264 @@ struct ContentView: View {
             .replacingOccurrences(of: ".", with: "")
             .replacingOccurrences(of: ",", with: ".")
         return Double(cleaned)
+    }
+}
+
+// MARK: - Tela de Edição de Lançamento
+
+struct EditExpenseSheet: View {
+    @EnvironmentObject var store: BudgetStore
+    @Environment(\.dismiss) var dismiss
+
+    let expense: Expense
+
+    @State private var amountText: String
+    @State private var titleText: String
+    @State private var categoryName: String
+    @State private var date: Date
+
+    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
+    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    init(expense: Expense) {
+        self.expense = expense
+        _amountText = State(initialValue: String(format: "%.2f", expense.amount).replacingOccurrences(of: ".", with: ","))
+        _titleText = State(initialValue: expense.title)
+        _categoryName = State(initialValue: expense.category)
+        _date = State(initialValue: expense.date)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                bgColor.ignoresSafeArea()
+
+                Form {
+                    Section("Detalhes") {
+                        TextField("Valor (ex.: 25,90)", text: $amountText)
+                            .keyboardType(.decimalPad)
+
+                        TextField("Descrição", text: $titleText)
+
+                        Picker("Categoria", selection: $categoryName) {
+                            ForEach(store.categories) { cat in
+                                Text(cat.name).tag(cat.name)
+                            }
+                            if !store.categories.contains(where: { $0.name == categoryName }) {
+                                Text(categoryName).tag(categoryName)
+                            }
+                        }
+
+                        DatePicker("Data", selection: $date, displayedComponents: .date)
+                            .environment(\.locale, Locale(identifier: "pt_BR"))
+                    }
+                    .listRowBackground(cardColor)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Editar lançamento")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        save()
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(accentButton)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func save() {
+        let cleaned = amountText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "R$", with: "")
+            .replacingOccurrences(of: ".", with: "")
+            .replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(cleaned), value > 0 else { return }
+
+        store.updateExpense(
+            id: expense.id,
+            title: titleText,
+            amount: value,
+            date: date,
+            category: categoryName
+        )
+        dismiss()
+    }
+}
+
+// MARK: - Tela de Gerenciar Categorias
+
+struct ManageCategoriesSheet: View {
+    @EnvironmentObject var store: BudgetStore
+    @Environment(\.dismiss) var dismiss
+
+    @State private var newName: String = ""
+    @State private var newColorHex: String = CategoryItem.defaultPalette[0]
+    @State private var editingCategory: CategoryItem? = nil
+
+    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
+    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                bgColor.ignoresSafeArea()
+
+                List {
+                    Section("Nova categoria") {
+                        TextField("Nome da categoria", text: $newName)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(CategoryItem.defaultPalette, id: \.self) { hex in
+                                    Circle()
+                                        .fill(Color(hex: hex))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.white, lineWidth: newColorHex == hex ? 3 : 0)
+                                        )
+                                        .onTapGesture {
+                                            newColorHex = hex
+                                        }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+
+                        Button {
+                            store.addCategory(name: newName, colorHex: newColorHex)
+                            newName = ""
+                        } label: {
+                            Text("Adicionar categoria")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(accentButton)
+                        }
+                        .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .listRowBackground(cardColor)
+
+                    Section("Suas categorias (toque para editar)") {
+                        ForEach(store.categories) { cat in
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(cat.color)
+                                    .frame(width: 12, height: 12)
+                                Text(cat.name)
+                                    .foregroundStyle(Color.white)
+                                Spacer()
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.white.opacity(0.45))
+                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                editingCategory = cat
+                            }
+                        }
+                        .onDelete { offsets in
+                            for index in offsets {
+                                let cat = store.categories[index]
+                                store.deleteCategory(id: cat.id)
+                            }
+                        }
+                    }
+                    .listRowBackground(cardColor)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Categorias")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Fechar") { dismiss() }
+                        .foregroundStyle(accentButton)
+                }
+            }
+            .sheet(item: $editingCategory) { cat in
+                EditCategorySheet(category: cat)
+                    .environmentObject(store)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct EditCategorySheet: View {
+    @EnvironmentObject var store: BudgetStore
+    @Environment(\.dismiss) var dismiss
+
+    let category: CategoryItem
+    @State private var name: String
+    @State private var colorHex: String
+
+    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
+    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    init(category: CategoryItem) {
+        self.category = category
+        _name = State(initialValue: category.name)
+        _colorHex = State(initialValue: category.colorHex)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                bgColor.ignoresSafeArea()
+
+                Form {
+                    Section("Editar categoria") {
+                        TextField("Nome", text: $name)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(CategoryItem.defaultPalette, id: \.self) { hex in
+                                    Circle()
+                                        .fill(Color(hex: hex))
+                                        .frame(width: 28, height: 28)
+                                        .overlay(
+                                            Circle()
+                                                .stroke(Color.white, lineWidth: colorHex == hex ? 3 : 0)
+                                        )
+                                        .onTapGesture {
+                                            colorHex = hex
+                                        }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                    .listRowBackground(cardColor)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Editar categoria")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancelar") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        store.updateCategory(id: category.id, newName: name, newColorHex: colorHex)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(accentButton)
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }

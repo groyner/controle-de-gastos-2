@@ -32,19 +32,22 @@ struct Expense: Identifiable, Codable {
     let amount: Double
     let date: Date
     let category: ExpenseCategory
+    let installmentGroupID: UUID?
 
     init(
         id: UUID = UUID(),
         title: String,
         amount: Double,
         date: Date = Date(),
-        category: ExpenseCategory = .outros
+        category: ExpenseCategory = .outros,
+        installmentGroupID: UUID? = nil
     ) {
         self.id = id
         self.title = title
         self.amount = amount
         self.date = date
         self.category = category
+        self.installmentGroupID = installmentGroupID
     }
 }
 
@@ -117,6 +120,7 @@ final class BudgetStore: ObservableObject {
         let baseTitle = cleanTitle.isEmpty ? category.rawValue : cleanTitle
         let count = max(1, installments)
         let partAmount = totalAmount / Double(count)
+        let groupID: UUID? = count > 1 ? UUID() : nil
         let cal = Calendar.current
 
         for i in 0..<count {
@@ -126,14 +130,49 @@ final class BudgetStore: ObservableObject {
                 title: itemTitle,
                 amount: partAmount,
                 date: itemDate,
-                category: category
+                category: category,
+                installmentGroupID: groupID
             )
             expenses.insert(item, at: 0)
         }
     }
 
     func deleteExpense(id: UUID) {
-        expenses.removeAll { $0.id == id }
+        guard let target = expenses.first(where: { $0.id == id }) else { return }
+
+        if let groupID = target.installmentGroupID {
+            expenses.removeAll { item in
+                item.id == id || (item.installmentGroupID == groupID && item.date >= target.date)
+            }
+        } else if let targetParsed = parseInstallmentTitle(target.title) {
+            expenses.removeAll { item in
+                if item.id == id { return true }
+                guard item.category == target.category,
+                      abs(item.amount - target.amount) < 0.01,
+                      item.date >= target.date,
+                      let itemParsed = parseInstallmentTitle(item.title) else {
+                    return false
+                }
+                return itemParsed.base == targetParsed.base &&
+                       itemParsed.total == targetParsed.total &&
+                       itemParsed.index >= targetParsed.index
+            }
+        } else {
+            expenses.removeAll { $0.id == id }
+        }
+    }
+
+    private func parseInstallmentTitle(_ title: String) -> (base: String, index: Int, total: Int)? {
+        guard let openParen = title.lastIndex(of: "("),
+              title.hasSuffix(")") else { return nil }
+        let inside = title[title.index(after: openParen)..<title.index(before: title.endIndex)]
+        let parts = inside.split(separator: "/")
+        guard parts.count == 2,
+              let idx = Int(parts[0]),
+              let total = Int(parts[1]),
+              total > 1 else { return nil }
+        let base = title[..<openParen].trimmingCharacters(in: .whitespaces)
+        return (base, idx, total)
     }
 
     static func formatBRL(_ value: Double) -> String {

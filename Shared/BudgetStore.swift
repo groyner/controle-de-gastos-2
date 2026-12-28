@@ -2,38 +2,72 @@ import Foundation
 import SwiftUI
 import WidgetKit
 
-enum ExpenseCategory: String, CaseIterable, Codable, Identifiable {
-    case alimentacao = "Alimentação"
-    case lazer = "Lazer"
-    case transporte = "Transporte"
-    case casa = "Casa"
-    case obra = "Obra"
-    case mercado = "Mercado"
-    case saude = "Saúde"
-    case outros = "Outros"
+struct CategoryItem: Identifiable, Codable, Hashable {
+    let id: UUID
+    var name: String
+    var colorHex: String
 
-    var id: String { rawValue }
+    init(id: UUID = UUID(), name: String, colorHex: String) {
+        self.id = id
+        self.name = name
+        self.colorHex = colorHex
+    }
 
     var color: Color {
-        switch self {
-        case .alimentacao: return Color(red: 34/255, green: 197/255, blue: 94/255)   // Verde
-        case .lazer:       return Color(red: 59/255, green: 130/255, blue: 246/255)  // Azul
-        case .transporte:  return Color(red: 245/255, green: 158/255, blue: 11/255)  // Laranja
-        case .casa:        return Color(red: 168/255, green: 85/255, blue: 247/255)  // Roxo
-        case .obra:        return Color(red: 250/255, green: 204/255, blue: 21/255)  // Amarelo
-        case .mercado:     return Color(red: 20/255, green: 184/255, blue: 166/255)  // Turquesa
-        case .saude:       return Color(red: 239/255, green: 68/255, blue: 68/255)   // Vermelho
-        case .outros:      return Color(red: 148/255, green: 163/255, blue: 184/255) // Cinza
+        Color(hex: colorHex)
+    }
+
+    static let defaultPalette: [String] = [
+        "#22C55E", // Verde
+        "#3B82F6", // Azul
+        "#F59E0B", // Laranja
+        "#A855F7", // Roxo
+        "#FACC15", // Amarelo
+        "#14B8A6", // Turquesa
+        "#EF4444", // Vermelho
+        "#EC4899", // Rosa
+        "#6366F1", // Índigo
+        "#94A3B8"  // Cinza
+    ]
+
+    static let defaults: [CategoryItem] = [
+        CategoryItem(name: "Alimentação", colorHex: "#22C55E"),
+        CategoryItem(name: "Lazer",       colorHex: "#3B82F6"),
+        CategoryItem(name: "Transporte",  colorHex: "#F59E0B"),
+        CategoryItem(name: "Casa",        colorHex: "#A855F7"),
+        CategoryItem(name: "Obra",        colorHex: "#FACC15"),
+        CategoryItem(name: "Mercado",     colorHex: "#14B8A6"),
+        CategoryItem(name: "Saúde",       colorHex: "#EF4444"),
+        CategoryItem(name: "Outros",      colorHex: "#94A3B8")
+    ]
+}
+
+extension Color {
+    init(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var int: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&int)
+        let r, g, b: UInt64
+        switch cleaned.count {
+        case 6:
+            (r, g, b) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
+        default:
+            (r, g, b) = (148, 163, 184)
         }
+        self.init(
+            red: Double(r) / 255.0,
+            green: Double(g) / 255.0,
+            blue: Double(b) / 255.0
+        )
     }
 }
 
 struct Expense: Identifiable, Codable {
     let id: UUID
-    let title: String
-    let amount: Double
-    let date: Date
-    let category: ExpenseCategory
+    var title: String
+    var amount: Double
+    var date: Date
+    var category: String
     let installmentGroupID: UUID?
 
     init(
@@ -41,7 +75,7 @@ struct Expense: Identifiable, Codable {
         title: String,
         amount: Double,
         date: Date = Date(),
-        category: ExpenseCategory = .outros,
+        category: String = "Outros",
         installmentGroupID: UUID? = nil
     ) {
         self.id = id
@@ -56,6 +90,7 @@ struct Expense: Identifiable, Codable {
 final class BudgetStore: ObservableObject {
     private let limitKey = "monthly_limit"
     private let expensesKey = "monthly_expenses_v2"
+    private let categoriesKey = "custom_categories_v1"
 
     private let defaults: UserDefaults
 
@@ -91,6 +126,14 @@ final class BudgetStore: ObservableObject {
         }
     }
 
+    @Published var categories: [CategoryItem] {
+        didSet {
+            if let data = try? JSONEncoder().encode(categories) {
+                defaults.set(data, forKey: categoriesKey)
+            }
+        }
+    }
+
     init() {
         self.defaults = UserDefaults(suiteName: Self.resolvedAppGroupID) ?? .standard
         let savedLimit = defaults.double(forKey: limitKey)
@@ -102,12 +145,62 @@ final class BudgetStore: ObservableObject {
         } else {
             self.expenses = []
         }
+
+        if let data = defaults.data(forKey: categoriesKey),
+           let decoded = try? JSONDecoder().decode([CategoryItem].self, from: data),
+           !decoded.isEmpty {
+            self.categories = decoded
+        } else {
+            self.categories = CategoryItem.defaults
+        }
     }
 
     private func reloadWidgets() {
         WidgetCenter.shared.reloadTimelines(ofKind: "GastosWidget")
         WidgetCenter.shared.reloadAllTimelines()
     }
+
+    func color(for categoryName: String) -> Color {
+        if let found = categories.first(where: { $0.name == categoryName }) {
+            return found.color
+        }
+        return Color(hex: "#94A3B8")
+    }
+
+    // MARK: - Categorias
+
+    func addCategory(name: String, colorHex: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !categories.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            return
+        }
+        categories.append(CategoryItem(name: trimmed, colorHex: colorHex))
+    }
+
+    func updateCategory(id: UUID, newName: String, newColorHex: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let idx = categories.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        let oldName = categories[idx].name
+        categories[idx].name = trimmed
+        categories[idx].colorHex = newColorHex
+
+        if oldName != trimmed {
+            for i in expenses.indices where expenses[i].category == oldName {
+                expenses[i].category = trimmed
+            }
+        }
+    }
+
+    func deleteCategory(id: UUID) {
+        guard categories.count > 1 else { return }
+        categories.removeAll { $0.id == id }
+    }
+
+    // MARK: - Lançamentos
 
     func expenses(for monthDate: Date) -> [Expense] {
         let cal = Calendar.current
@@ -120,14 +213,14 @@ final class BudgetStore: ObservableObject {
         expenses(for: monthDate).reduce(0) { $0 + $1.amount }
     }
 
-    func categoryTotals(for monthDate: Date) -> [(category: ExpenseCategory, total: Double)] {
+    func categoryTotals(for monthDate: Date) -> [(name: String, color: Color, total: Double)] {
         let monthItems = expenses(for: monthDate)
-        var dict: [ExpenseCategory: Double] = [:]
+        var dict: [String: Double] = [:]
         for item in monthItems {
             dict[item.category, default: 0] += item.amount
         }
         return dict
-            .map { (category: $0.key, total: $0.value) }
+            .map { (name: $0.key, color: color(for: $0.key), total: $0.value) }
             .sorted { $0.total > $1.total }
     }
 
@@ -135,11 +228,11 @@ final class BudgetStore: ObservableObject {
         title: String,
         totalAmount: Double,
         date: Date,
-        category: ExpenseCategory,
+        category: String,
         installments: Int
     ) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseTitle = cleanTitle.isEmpty ? category.rawValue : cleanTitle
+        let baseTitle = cleanTitle.isEmpty ? category : cleanTitle
         let count = max(1, installments)
         let partAmount = totalAmount / Double(count)
         let groupID: UUID? = count > 1 ? UUID() : nil
@@ -157,6 +250,21 @@ final class BudgetStore: ObservableObject {
             )
             expenses.insert(item, at: 0)
         }
+    }
+
+    func updateExpense(
+        id: UUID,
+        title: String,
+        amount: Double,
+        date: Date,
+        category: String
+    ) {
+        guard let idx = expenses.firstIndex(where: { $0.id == id }) else { return }
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        expenses[idx].title = cleanTitle.isEmpty ? category : cleanTitle
+        expenses[idx].amount = amount
+        expenses[idx].date = date
+        expenses[idx].category = category
     }
 
     func deleteExpense(id: UUID) {
@@ -196,6 +304,8 @@ final class BudgetStore: ObservableObject {
         let base = title[..<openParen].trimmingCharacters(in: .whitespaces)
         return (base, idx, total)
     }
+
+    // MARK: - Formatação
 
     static func formatBRL(_ value: Double) -> String {
         let formatter = NumberFormatter()

@@ -1,24 +1,57 @@
 import Foundation
+import SwiftUI
 import WidgetKit
+
+enum ExpenseCategory: String, CaseIterable, Codable, Identifiable {
+    case alimentacao = "Alimentação"
+    case lazer = "Lazer"
+    case transporte = "Transporte"
+    case casa = "Casa"
+    case mercado = "Mercado"
+    case saude = "Saúde"
+    case outros = "Outros"
+
+    var id: String { rawValue }
+
+    var color: Color {
+        switch self {
+        case .alimentacao: return Color(red: 34/255, green: 197/255, blue: 94/255)   // Verde
+        case .lazer:       return Color(red: 59/255, green: 130/255, blue: 246/255)  // Azul
+        case .transporte:  return Color(red: 245/255, green: 158/255, blue: 11/255)  // Laranja
+        case .casa:        return Color(red: 168/255, green: 85/255, blue: 247/255)  // Roxo
+        case .mercado:     return Color(red: 20/255, green: 184/255, blue: 166/255)  // Turquesa
+        case .saude:       return Color(red: 239/255, green: 68/255, blue: 68/255)   // Vermelho
+        case .outros:      return Color(red: 148/255, green: 163/255, blue: 184/255) // Cinza
+        }
+    }
+}
 
 struct Expense: Identifiable, Codable {
     let id: UUID
     let title: String
     let amount: Double
     let date: Date
+    let category: ExpenseCategory
 
-    init(id: UUID = UUID(), title: String, amount: Double, date: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        title: String,
+        amount: Double,
+        date: Date = Date(),
+        category: ExpenseCategory = .outros
+    ) {
         self.id = id
         self.title = title
         self.amount = amount
         self.date = date
+        self.category = category
     }
 }
 
 final class BudgetStore: ObservableObject {
     static let appGroupID = "group.com.controle.gastos"
     private let limitKey = "monthly_limit"
-    private let expensesKey = "monthly_expenses"
+    private let expensesKey = "monthly_expenses_v2"
 
     private let defaults: UserDefaults
 
@@ -51,31 +84,56 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    var totalSpent: Double {
-        expenses.reduce(0) { $0 + $1.amount }
+    func expenses(for monthDate: Date) -> [Expense] {
+        let cal = Calendar.current
+        return expenses
+            .filter { cal.isDate($0.date, equalTo: monthDate, toGranularity: .month) }
+            .sorted { $0.date > $1.date }
     }
 
-    var remaining: Double {
-        limit - totalSpent
+    func totalSpent(for monthDate: Date) -> Double {
+        expenses(for: monthDate).reduce(0) { $0 + $1.amount }
     }
 
-    var progress: Double {
-        guard limit > 0 else { return 0 }
-        return totalSpent / limit
+    func categoryTotals(for monthDate: Date) -> [(category: ExpenseCategory, total: Double)] {
+        let monthItems = expenses(for: monthDate)
+        var dict: [ExpenseCategory: Double] = [:]
+        for item in monthItems {
+            dict[item.category, default: 0] += item.amount
+        }
+        return dict
+            .map { (category: $0.key, total: $0.value) }
+            .sorted { $0.total > $1.total }
     }
 
-    func addExpense(title: String, amount: Double) {
+    func addExpense(
+        title: String,
+        totalAmount: Double,
+        date: Date,
+        category: ExpenseCategory,
+        installments: Int
+    ) {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let item = Expense(title: cleanTitle.isEmpty ? "Gasto" : cleanTitle, amount: amount)
-        expenses.insert(item, at: 0)
+        let baseTitle = cleanTitle.isEmpty ? category.rawValue : cleanTitle
+        let count = max(1, installments)
+        let partAmount = totalAmount / Double(count)
+        let cal = Calendar.current
+
+        for i in 0..<count {
+            let itemDate = cal.date(byAdding: .month, value: i, to: date) ?? date
+            let itemTitle = count > 1 ? "\(baseTitle) (\(i + 1)/\(count))" : baseTitle
+            let item = Expense(
+                title: itemTitle,
+                amount: partAmount,
+                date: itemDate,
+                category: category
+            )
+            expenses.insert(item, at: 0)
+        }
     }
 
-    func deleteExpense(at offsets: IndexSet) {
-        expenses.remove(atOffsets: offsets)
-    }
-
-    func resetMonth() {
-        expenses.removeAll()
+    func deleteExpense(id: UUID) {
+        expenses.removeAll { $0.id == id }
     }
 
     static func formatBRL(_ value: Double) -> String {
@@ -83,5 +141,20 @@ final class BudgetStore: ObservableObject {
         formatter.numberStyle = .currency
         formatter.locale = Locale(identifier: "pt_BR")
         return formatter.string(from: NSNumber(value: value)) ?? "R$ 0,00"
+    }
+
+    static func formatDateShort(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.dateFormat = "dd/MM/yyyy"
+        return formatter.string(from: date)
+    }
+
+    static func formatMonthTitle(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.dateFormat = "LLLL 'de' yyyy"
+        let str = formatter.string(from: date)
+        return str.prefix(1).uppercased() + str.dropFirst()
     }
 }

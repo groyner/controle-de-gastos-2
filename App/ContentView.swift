@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct PendingApplePayExpense: Identifiable {
+    let id = UUID()
+    let amountText: String
+    let title: String
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
 
@@ -12,6 +18,7 @@ struct ContentView: View {
 
     @State private var confirmingDeleteID: UUID? = nil
     @State private var editingExpense: Expense? = nil
+    @State private var pendingApplePay: PendingApplePayExpense? = nil
     @State private var showCategoriesSheet = false
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
@@ -405,6 +412,18 @@ struct ContentView: View {
         .onChange(of: store.categories) { _, _ in
             syncSelectedCategory()
         }
+        .onOpenURL { url in
+            handleIncomingURL(url)
+        }
+        .sheet(item: $pendingApplePay) { pending in
+            ApplePayConfirmSheet(
+                pending: pending,
+                defaultCategory: selectedCategoryName
+            ) { savedDate in
+                selectedMonth = savedDate
+            }
+            .environmentObject(store)
+        }
         .sheet(item: $editingExpense) { expense in
             EditExpenseSheet(expense: expense)
                 .environmentObject(store)
@@ -429,6 +448,27 @@ struct ContentView: View {
                 Button("OK") { focusedField = false }
             }
         }
+    }
+
+    private func handleIncomingURL(_ url: URL) {
+        guard url.scheme?.lowercased() == "controledegastos" else { return }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let items = components.queryItems ?? []
+
+        let rawAmount = items.first(where: { $0.name == "valor" })?.value ?? ""
+        let rawDesc = items.first(where: { $0.name == "descricao" })?.value ?? ""
+
+        let formattedAmount: String
+        if let parsed = parseValue(rawAmount), parsed > 0 {
+            formattedAmount = String(format: "%.2f", parsed).replacingOccurrences(of: ".", with: ",")
+        } else {
+            formattedAmount = rawAmount
+        }
+
+        pendingApplePay = PendingApplePayExpense(
+            amountText: formattedAmount,
+            title: rawDesc.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
     }
 
     private func syncSelectedCategory() {
@@ -463,12 +503,121 @@ struct ContentView: View {
     }
 
     private func parseValue(_ text: String) -> Double? {
-        let cleaned = text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "R$", with: "")
-            .replacingOccurrences(of: ".", with: "")
-            .replacingOccurrences(of: ",", with: ".")
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let filtered = text.unicodeScalars.filter { allowed.contains($0) }
+        var cleaned = String(String.UnicodeScalarView(filtered))
+
+        if cleaned.contains(",") {
+            cleaned = cleaned
+                .replacingOccurrences(of: ".", with: "")
+                .replacingOccurrences(of: ",", with: ".")
+        }
         return Double(cleaned)
+    }
+}
+
+// MARK: - Confirmação de Compra no Apple Pay
+
+struct ApplePayConfirmSheet: View {
+    @EnvironmentObject var store: BudgetStore
+    @Environment(\.dismiss) var dismiss
+
+    let pending: PendingApplePayExpense
+    let onSaved: (Date) -> Void
+
+    @State private var amountText: String
+    @State private var titleText: String
+    @State private var categoryName: String
+    @State private var date: Date = Date()
+    @State private var installments: Int = 1
+
+    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
+    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
+    private let installmentOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 24]
+
+    init(
+        pending: PendingApplePayExpense,
+        defaultCategory: String,
+        onSaved: @escaping (Date) -> Void
+    ) {
+        self.pending = pending
+        self.onSaved = onSaved
+        _amountText = State(initialValue: pending.amountText)
+        _titleText = State(initialValue: pending.title)
+        _categoryName = State(initialValue: defaultCategory)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                bgColor.ignoresSafeArea()
+
+                Form {
+                    Section("Compra detectada no Apple Pay") {
+                        TextField("Valor (ex.: 25,90)", text: $amountText)
+                            .keyboardType(.decimalPad)
+
+                        TextField("Estabelecimento / Descrição", text: $titleText)
+
+                        Picker("Categoria", selection: $categoryName) {
+                            ForEach(store.categories) { cat in
+                                Text(cat.name).tag(cat.name)
+                            }
+                        }
+
+                        Picker("Parcelas", selection: $installments) {
+                            ForEach(installmentOptions, id: \.self) { count in
+                                Text(count == 1 ? "À vista (1x)" : "\(count)x parcelado").tag(count)
+                            }
+                        }
+
+                        DatePicker("Data", selection: $date, displayedComponents: .date)
+                            .environment(\.locale, Locale(identifier: "pt_BR"))
+                    }
+                    .listRowBackground(cardColor)
+                }
+                .scrollContentBackground(.hidden)
+            }
+            .navigationTitle("Incluir gasto?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Ignorar") { dismiss() }
+                        .foregroundStyle(Color.red)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Salvar") {
+                        save()
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(accentButton)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func save() {
+        let allowed = CharacterSet(charactersIn: "0123456789.,")
+        let filtered = amountText.unicodeScalars.filter { allowed.contains($0) }
+        var cleaned = String(String.UnicodeScalarView(filtered))
+        if cleaned.contains(",") {
+            cleaned = cleaned
+                .replacingOccurrences(of: ".", with: "")
+                .replacingOccurrences(of: ",", with: ".")
+        }
+        guard let value = Double(cleaned), value > 0 else { return }
+
+        store.addExpense(
+            title: titleText,
+            totalAmount: value,
+            date: date,
+            category: categoryName,
+            installments: installments
+        )
+        onSaved(date)
+        dismiss()
     }
 }
 

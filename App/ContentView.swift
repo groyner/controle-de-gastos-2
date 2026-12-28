@@ -3,154 +3,383 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
 
-    @State private var showAddSheet = false
+    @State private var selectedMonth: Date = Date()
+    @State private var amountText: String = ""
+    @State private var descriptionText: String = ""
+    @State private var selectedCategory: ExpenseCategory = .alimentacao
+    @State private var selectedDate: Date = Date()
+    @State private var installments: Int = 1
+
     @State private var showLimitAlert = false
-    @State private var showResetAlert = false
-
-    @State private var newAmountText = ""
-    @State private var newTitleText = ""
     @State private var newLimitText = ""
+    @FocusState private var focusedField: Bool
 
-    private var statusColor: Color {
-        if store.progress >= 1.0 { return .red }
-        if store.progress >= 0.75 { return .yellow }
-        return .green
+    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
+    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private let borderColor = Color.white.opacity(0.10)
+    private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    private let installmentOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 24]
+
+    private var monthExpenses: [Expense] {
+        store.expenses(for: selectedMonth)
+    }
+
+    private var monthTotal: Double {
+        store.totalSpent(for: selectedMonth)
+    }
+
+    private var categoryBreakdown: [(category: ExpenseCategory, total: Double)] {
+        store.categoryTotals(for: selectedMonth)
+    }
+
+    private var limitProgress: Double {
+        guard store.limit > 0 else { return 0 }
+        return monthTotal / store.limit
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                // Resumo do Limite
-                Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("Consumido do Limite")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text("\(Int(round(store.progress * 100)))%")
-                                .font(.subheadline.bold())
-                                .foregroundStyle(statusColor)
+        ZStack {
+            bgColor.ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: 18) {
+                    // Cabeçalho de navegação mensal
+                    HStack {
+                        Button {
+                            changeMonth(by: -1)
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color.white)
+                                .frame(width: 38, height: 38)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
                         }
 
-                        Text(BudgetStore.formatBRL(store.totalSpent))
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        Spacer()
 
-                        ProgressView(value: min(store.progress, 1.0))
-                            .tint(statusColor)
-                            .scaleEffect(x: 1, y: 1.8, anchor: .center)
+                        Text(BudgetStore.formatMonthTitle(selectedMonth))
+                            .font(.headline.weight(.semibold))
+                            .foregroundStyle(Color.white)
 
-                        HStack {
-                            Text("Limite: \(BudgetStore.formatBRL(store.limit))")
-                            Spacer()
-                            if store.remaining >= 0 {
-                                Text("Restam \(BudgetStore.formatBRL(store.remaining))")
-                            } else {
-                                Text("Estourou \(BudgetStore.formatBRL(abs(store.remaining)))")
-                                    .foregroundStyle(.red)
-                            }
+                        Spacer()
+
+                        Button {
+                            changeMonth(by: 1)
+                        } label: {
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Color.white)
+                                .frame(width: 38, height: 38)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
                         }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
-                }
+                    .padding(.top, 8)
 
-                // Histórico de Gastos
-                Section("Lançamentos") {
-                    if store.expenses.isEmpty {
-                        Text("Nenhum gasto registrado.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(store.expenses) { item in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
-                                        .font(.body)
-                                    Text(item.date.formatted(date: .numeric, time: .shortened))
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(BudgetStore.formatBRL(item.amount))
-                                    .font(.body.weight(.semibold))
-                            }
-                        }
-                        .onDelete(perform: store.deleteExpense)
-                    }
-                }
-            }
-            .navigationTitle("Controle de Gastos")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                        Button("Definir limite") {
+                    // Total do mês + pílula do limite
+                    VStack(spacing: 6) {
+                        Text(BudgetStore.formatBRL(monthTotal))
+                            .font(.system(size: 42, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.white)
+                            .minimumScaleFactor(0.7)
+                            .lineLimit(1)
+
+                        Button {
                             newLimitText = String(format: "%.2f", store.limit).replacingOccurrences(of: ".", with: ",")
                             showLimitAlert = true
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text("Limite: \(BudgetStore.formatBRL(store.limit))")
+                                Text("•")
+                                Text("\(Int(round(limitProgress * 100)))%")
+                                    .foregroundStyle(
+                                        limitProgress >= 1.0 ? Color.red :
+                                        limitProgress >= 0.75 ? Color.yellow : Color.green
+                                    )
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.white.opacity(0.65))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 5)
+                            .background(cardColor)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(borderColor, lineWidth: 1))
                         }
-                        Button("Zerar gastos do mês", role: .destructive) {
-                            showResetAlert = true
+                    }
+                    .padding(.vertical, 6)
+
+                    // Formulário inline
+                    VStack(spacing: 10) {
+                        // Linha 1: Valor + Categoria
+                        HStack(spacing: 10) {
+                            TextField("Valor (ex.: 25,90)", text: $amountText)
+                                .keyboardType(.decimalPad)
+                                .focused($focusedField)
+                                .foregroundStyle(Color.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
+
+                            Menu {
+                                ForEach(ExpenseCategory.allCases) { cat in
+                                    Button(cat.rawValue) {
+                                        selectedCategory = cat
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(selectedCategory.rawValue)
+                                        .foregroundStyle(Color.white)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.white.opacity(0.6))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
+                            }
+                            .frame(maxWidth: .infinity)
                         }
-                    } label: {
-                        Image(systemName: "slider.horizontal.3")
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        newAmountText = ""
-                        newTitleText = ""
-                        showAddSheet = true
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title3)
-                    }
-                }
-            }
-            .sheet(isPresented: $showAddSheet) {
-                NavigationStack {
-                    Form {
-                        TextField("Valor (ex: 45,90)", text: $newAmountText)
-                            .keyboardType(.decimalPad)
-                        TextField("Descrição (opcional)", text: $newTitleText)
-                    }
-                    .navigationTitle("Novo Gasto")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancelar") { showAddSheet = false }
+
+                        // Linha 2: Descrição
+                        TextField("Descrição (opcional)", text: $descriptionText)
+                            .focused($focusedField)
+                            .foregroundStyle(Color.white)
+                            .padding(.horizontal, 14)
+                            .frame(height: 48)
+                            .background(cardColor)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(borderColor, lineWidth: 1)
+                            )
+
+                        // Linha 3: Data + Parcelas
+                        HStack(spacing: 10) {
+                            DatePicker("", selection: $selectedDate, displayedComponents: .date)
+                                .labelsHidden()
+                                .environment(\.locale, Locale(identifier: "pt_BR"))
+                                .tint(accentButton)
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
+
+                            Menu {
+                                ForEach(installmentOptions, id: \.self) { count in
+                                    Button(count == 1 ? "À vista (1x)" : "\(count)x parcelado") {
+                                        installments = count
+                                    }
+                                }
+                            } label: {
+                                HStack {
+                                    Text(installments == 1 ? "À vista" : "\(installments)x")
+                                        .foregroundStyle(Color.white)
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.caption)
+                                        .foregroundStyle(Color.white.opacity(0.6))
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .background(cardColor)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .stroke(borderColor, lineWidth: 1)
+                                )
+                            }
+                            .frame(width: 120)
                         }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Salvar") {
-                                if let val = parseValue(newAmountText), val > 0 {
-                                    store.addExpense(title: newTitleText, amount: val)
-                                    showAddSheet = false
+
+                        // Botão Adicionar
+                        Button {
+                            handleAdd()
+                        } label: {
+                            Text("Adicionar")
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(bgColor)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(accentButton)
+                                .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+
+                    // Seção: Por categoria
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Por categoria")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color.white)
+
+                        if categoryBreakdown.isEmpty {
+                            Text("Sem gastos neste mês.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.white.opacity(0.5))
+                        } else {
+                            let maxCat = categoryBreakdown.first?.total ?? 1
+                            ForEach(categoryBreakdown, id: \.category) { entry in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Text(entry.category.rawValue)
+                                            .font(.subheadline)
+                                            .foregroundStyle(Color.white)
+                                        Spacer()
+                                        Text(BudgetStore.formatBRL(entry.total))
+                                            .font(.subheadline.weight(.medium))
+                                            .foregroundStyle(Color.white)
+                                    }
+
+                                    GeometryReader { geo in
+                                        let ratio = max(0.05, entry.total / maxCat)
+                                        Capsule()
+                                            .fill(entry.category.color)
+                                            .frame(width: geo.size.width * ratio, height: 8)
+                                    }
+                                    .frame(height: 8)
                                 }
                             }
                         }
                     }
-                }
-                .presentationDetents([.height(240)])
-            }
-            .alert("Limite Mensal", isPresented: $showLimitAlert) {
-                TextField("Novo limite (ex: 3000)", text: $newLimitText)
-                    .keyboardType(.decimalPad)
-                Button("Salvar") {
-                    if let val = parseValue(newLimitText), val > 0 {
-                        store.limit = val
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+
+                    // Seção: Lançamentos
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Lançamentos")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(Color.white)
+
+                        if monthExpenses.isEmpty {
+                            Text("Nenhum lançamento registrado.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color.white.opacity(0.5))
+                        } else {
+                            VStack(spacing: 0) {
+                                ForEach(Array(monthExpenses.enumerated()), id: \.element.id) { index, item in
+                                    HStack(spacing: 12) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(item.category.color)
+                                            .frame(width: 4, height: 42)
+
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text(item.title)
+                                                .font(.body.weight(.medium))
+                                                .foregroundStyle(Color.white)
+                                                .lineLimit(1)
+                                            Text("\(BudgetStore.formatDateShort(item.date)), \(item.category.rawValue)")
+                                                .font(.caption)
+                                                .foregroundStyle(Color.white.opacity(0.55))
+                                        }
+
+                                        Spacer()
+
+                                        Text(BudgetStore.formatBRL(item.amount))
+                                            .font(.body.weight(.bold))
+                                            .foregroundStyle(Color.white)
+
+                                        Button {
+                                            store.deleteExpense(id: item.id)
+                                        } label: {
+                                            Image(systemName: "xmark")
+                                                .font(.system(size: 11, weight: .bold))
+                                                .foregroundStyle(Color.white.opacity(0.7))
+                                                .frame(width: 28, height: 28)
+                                                .background(cardColor)
+                                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 8)
+                                                        .stroke(borderColor, lineWidth: 1)
+                                                )
+                                        }
+                                    }
+                                    .padding(.vertical, 10)
+
+                                    if index < monthExpenses.count - 1 {
+                                        Divider()
+                                            .background(Color.white.opacity(0.08))
+                                    }
+                                }
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
                 }
-                Button("Cancelar", role: .cancel) {}
+                .padding(.horizontal, 16)
+                .padding(.bottom, 32)
             }
-            .alert("Zerar gastos?", isPresented: $showResetAlert) {
-                Button("Zerar tudo", role: .destructive) { store.resetMonth() }
-                Button("Cancelar", role: .cancel) {}
-            } message: {
-                Text("Isso apaga todos os lançamentos atuais mantendo seu limite.")
+            .scrollDismissesKeyboard(.interactively)
+        }
+        .alert("Limite Mensal", isPresented: $showLimitAlert) {
+            TextField("Novo limite (ex: 3000)", text: $newLimitText)
+                .keyboardType(.decimalPad)
+            Button("Salvar") {
+                if let val = parseValue(newLimitText), val > 0 {
+                    store.limit = val
+                }
+            }
+            Button("Cancelar", role: .cancel) {}
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("OK") { focusedField = false }
             }
         }
     }
 
+    private func changeMonth(by value: Int) {
+        if let newDate = Calendar.current.date(byAdding: .month, value: value, to: selectedMonth) {
+            selectedMonth = newDate
+        }
+    }
+
+    private func handleAdd() {
+        guard let value = parseValue(amountText), value > 0 else { return }
+        store.addExpense(
+            title: descriptionText,
+            totalAmount: value,
+            date: selectedDate,
+            category: selectedCategory,
+            installments: installments
+        )
+        // Vai automaticamente para o mês da data escolhida
+        selectedMonth = selectedDate
+        amountText = ""
+        descriptionText = ""
+        installments = 1
+        focusedField = false
+    }
+
     private func parseValue(_ text: String) -> Double? {
-        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "R$", with: "")
             .replacingOccurrences(of: ".", with: "")
             .replacingOccurrences(of: ",", with: ".")

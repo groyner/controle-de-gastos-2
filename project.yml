@@ -13,6 +13,13 @@ targets:
       - path: Shared
     entitlements:
       path: App/GastosApp.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.controle.gastos
+            CFBundleURLSchemes:
+              - controledegastos
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.controle.gastos

@@ -33,7 +33,8 @@ struct BudgetProvider: TimelineProvider {
 
     private func loadEntry() -> BudgetEntry {
         let store = BudgetStore()
-        return BudgetEntry(date: Date(), spent: store.totalSpent, limit: store.limit)
+        let now = Date()
+        return BudgetEntry(date: now, spent: store.totalSpent(for: now), limit: store.limit)
     }
 }
 
@@ -42,9 +43,9 @@ struct GastosWidgetView: View {
     @Environment(\.widgetFamily) var family
 
     private var statusColor: Color {
-        if entry.progress >= 1.0 { return .red }
-        if entry.progress >= 0.75 { return .yellow }
-        return .green
+        if entry.progress >= 1.0 { return Color.red }
+        if entry.progress >= 0.75 { return Color.yellow }
+        return Color.green
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct GastosWidgetView: View {
             HStack {
                 Text("LIMITE DE GASTOS")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
                 Spacer()
                 Text("\(Int(round(entry.progress * 100)))%")
                     .font(.caption.bold())
@@ -63,13 +64,13 @@ struct GastosWidgetView: View {
 
             Text(BudgetStore.formatBRL(entry.spent))
                 .font(.system(size: family == .systemSmall ? 22 : 28, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.white)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
 
             Text("de \(BudgetStore.formatBRL(entry.limit))")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.secondary)
 
             ProgressView(value: min(entry.progress, 1.0))
                 .tint(statusColor)
@@ -85,7 +86,7 @@ struct GastosWidgetView: View {
             }
         }
         .containerBackground(for: .widget) {
-            Color(red: 0.09, green: 0.09, blue: 0.10)
+            Color(red: 13/255, green: 17/255, blue: 28/255)
         }
     }
 }

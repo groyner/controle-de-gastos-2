@@ -47,33 +47,97 @@ enum WalletAmountParser {
     }
 }
 
-struct PendingApplePayExpense: Identifiable {
-    let id = UUID()
+struct PendingApplePayExpense: Identifiable, Codable, Equatable {
+    let id: UUID
     let amountText: String
     let title: String
+    let receivedAt: Date
+    let source: String
     let isTest: Bool
+
+    init(id: UUID = UUID(), amountText: String, title: String, receivedAt: Date = Date(),
+         source: String = "Atalhos", isTest: Bool = false) {
+        self.id = id
+        self.amountText = amountText
+        self.title = title
+        self.receivedAt = receivedAt
+        self.source = source
+        self.isTest = isTest
+    }
 }
 
 @MainActor
 final class PendingIntentRouter: ObservableObject {
     static let shared = PendingIntentRouter()
+    private let defaults: UserDefaults
+    private let inboxKey = "wallet_pending_expenses_v1"
     @Published var pendingExpense: PendingApplePayExpense? = nil
+    @Published private(set) var queuedExpenses: [PendingApplePayExpense] = []
     @Published private(set) var lastReceivedAt: Date?
     @Published private(set) var lastSource: String?
 
-    func trigger(rawAmount: String, rawDescription: String, source: String = "Atalhos", isTest: Bool = false) {
-        let formatted = WalletAmountParser.formatted(rawAmount)
-        let cleanTitle = rawDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-        lastReceivedAt = Date()
-        lastSource = source
-        self.pendingExpense = PendingApplePayExpense(amountText: formatted, title: cleanTitle, isTest: isTest)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        refreshInbox()
+    }
+
+    /// A background App Intent writes to the app's own defaults, not the widget group.
+    /// Reload at foreground activation and before writes so queued items survive relaunch.
+    func refreshInbox() {
+        if let data = defaults.data(forKey: inboxKey),
+           let items = try? JSONDecoder().decode([PendingApplePayExpense].self, from: data) {
+            queuedExpenses = items.sorted { $0.receivedAt > $1.receivedAt }
+            if let newest = queuedExpenses.first,
+               lastReceivedAt == nil || newest.receivedAt > (lastReceivedAt ?? .distantPast) {
+                lastReceivedAt = newest.receivedAt
+                lastSource = newest.source
+            }
+        } else {
+            queuedExpenses = []
+        }
+    }
+
+    private func persistInbox() {
+        if let data = try? JSONEncoder().encode(queuedExpenses) {
+            defaults.set(data, forKey: inboxKey)
+        }
+    }
+
+    func trigger(rawAmount: String, rawDescription: String, source: String = "Atalhos",
+                 isTest: Bool = false, receivedAt: Date = Date()) {
+        let expense = PendingApplePayExpense(
+            amountText: WalletAmountParser.formatted(rawAmount),
+            title: rawDescription.trimmingCharacters(in: .whitespacesAndNewlines),
+            receivedAt: receivedAt, source: source, isTest: isTest
+        )
+        if isTest {
+            lastReceivedAt = receivedAt
+            lastSource = source
+            pendingExpense = expense
+        } else {
+            refreshInbox()
+            queuedExpenses.insert(expense, at: 0)
+            persistInbox()
+            lastReceivedAt = receivedAt
+            lastSource = source
+        }
+    }
+
+    func review(_ expense: PendingApplePayExpense) {
+        pendingExpense = expense
+    }
+
+    func remove(id: UUID) {
+        refreshInbox()
+        queuedExpenses.removeAll { $0.id == id }
+        persistInbox()
     }
 }
 
 struct RegisterExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "Registrar Gasto"
-    static var description = IntentDescription("Abre o Controle de Gastos para confirmar e categorizar uma compra.")
-    static var openAppWhenRun: Bool = true
+    static var description = IntentDescription("Guarda a compra para revisar e categorizar quando você abrir o Controle de Gastos.")
+    static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Valor")
     var amount: String

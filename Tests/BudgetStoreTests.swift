@@ -23,6 +23,29 @@ final class BudgetStoreTests: XCTestCase {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    @MainActor
+    func testWalletQueuePersistsAcrossLaunchesAndOnlyRemovesReviewedItem() {
+        let defaults = freshDefaults()
+        let router = PendingIntentRouter(defaults: defaults)
+        router.trigger(rawAmount: "15,50", rawDescription: "Padaria", receivedAt: day(2027, 1, 5))
+        router.trigger(rawAmount: "32,10", rawDescription: "Mercado", receivedAt: day(2027, 1, 6))
+        XCTAssertNil(router.pendingExpense, "Uma compra em segundo plano não deve abrir a confirmação")
+        XCTAssertEqual(router.queuedExpenses.count, 2)
+
+        let reloaded = PendingIntentRouter(defaults: defaults)
+        XCTAssertEqual(reloaded.queuedExpenses.map(\.title), ["Mercado", "Padaria"])
+        XCTAssertEqual(reloaded.queuedExpenses.last?.receivedAt, day(2027, 1, 5))
+        let first = reloaded.queuedExpenses[0]
+        reloaded.review(first)
+        XCTAssertEqual(reloaded.pendingExpense?.id, first.id)
+        XCTAssertEqual(reloaded.queuedExpenses.count, 2, "Abrir a confirmação não remove a pendência")
+        reloaded.remove(id: first.id)
+        XCTAssertEqual(PendingIntentRouter(defaults: defaults).queuedExpenses.map(\.title), ["Padaria"])
+        reloaded.trigger(rawAmount: "12,34", rawDescription: "Teste", isTest: true)
+        XCTAssertEqual(reloaded.pendingExpense?.isTest, true)
+        XCTAssertEqual(PendingIntentRouter(defaults: defaults).queuedExpenses.count, 1)
+    }
+
     func testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely() {
         XCTAssertEqual(WalletAmountParser.parse("R$ 1.234,56"), 1234.56)
         XCTAssertEqual(WalletAmountParser.parse("BRL 1,234.56"), 1234.56)

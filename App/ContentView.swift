@@ -16,6 +16,7 @@ enum SidebarSwipe {
 
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var intentRouter = PendingIntentRouter.shared
 
     @State private var selectedMonth: Date = Date()
@@ -137,8 +138,12 @@ struct ContentView: View {
         )
         .onAppear {
             syncSelectedCategory()
+            intentRouter.refreshInbox()
             store.materializeRecurringExpenses()
             Task { @MainActor in BudgetAlertManager.evaluate(store.categoryBudgetStatuses(for: Date())) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { intentRouter.refreshInbox() }
         }
         .onChange(of: store.categoryBudgetStatuses(for: Date()).map { "\($0.name)|\($0.threshold)" }) { _, _ in
             Task { @MainActor in BudgetAlertManager.evaluate(store.categoryBudgetStatuses(for: Date())) }
@@ -152,10 +157,12 @@ struct ContentView: View {
         .sheet(item: $intentRouter.pendingExpense) { pending in
             ApplePayConfirmSheet(
                 pending: pending,
-                defaultCategory: selectedCategoryName
+                defaultCategory: selectedCategoryName,
+                onIgnored: { if !pending.isTest { intentRouter.remove(id: pending.id) } }
             ) { savedDate in
+                if !pending.isTest { intentRouter.remove(id: pending.id) }
                 selectedMonth = savedDate
-                page = .home
+                page = intentRouter.queuedExpenses.isEmpty ? .home : .applePay
                 showMenu = false
             }
             .environmentObject(store)
@@ -203,8 +210,30 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
 
-            Color.clear.frame(width: 44, height: 44)
-                .accessibilityHidden(true)
+            if !intentRouter.queuedExpenses.isEmpty {
+                Button {
+                    focusedField = false
+                    page = .applePay
+                } label: {
+                    Image(systemName: "tray.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .frame(width: 44, height: 44)
+                        .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(alignment: .topTrailing) {
+                            Text("\(intentRouter.queuedExpenses.count)")
+                                .font(.caption2.bold())
+                                .foregroundStyle(bgColor)
+                                .padding(4)
+                                .background(accentButton, in: Capsule())
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(intentRouter.queuedExpenses.count) compras pendentes")
+                .accessibilityHint("Revisar compras recebidas da Carteira")
+            } else {
+                Color.clear.frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+            }
         }
         .foregroundStyle(Color.white)
         .padding(.horizontal, 16)
@@ -651,6 +680,25 @@ struct ContentView: View {
         ScrollView {
             VStack(spacing: 18) {
                 monthNavigation
+                if !intentRouter.queuedExpenses.isEmpty {
+                    Button {
+                        focusedField = false
+                        page = .applePay
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "creditcard.fill")
+                            Text(intentRouter.queuedExpenses.count == 1 ? "1 compra pendente" : "\(intentRouter.queuedExpenses.count) compras pendentes")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Text("Revisar").font(.caption.weight(.semibold))
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                        .foregroundStyle(accentButton)
+                        .padding(12)
+                        .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                }
                 monthOverview
                 expenseForm
                 expenseList
@@ -751,8 +799,34 @@ private struct ApplePaySetupView: View {
             Section {
                 Label("Integração com a Carteira", systemImage: "creditcard.fill")
                     .font(.title3.bold())
-                Text("O iOS não permite ler as notificações de outros apps. O Controle de Gastos recebe compras por uma automação de Transação no app Atalhos e pede confirmação antes de salvar.")
+                Text("O iOS não permite ler notificações de outros apps. A automação de Transação do Atalhos guarda as compras na fila abaixo, sem abrir o aplicativo durante o pagamento. Revise quando quiser.")
                     .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Section("Compras para revisar") {
+                if router.queuedExpenses.isEmpty {
+                    Text("Nenhuma compra pendente.").foregroundStyle(.secondary)
+                } else {
+                    ForEach(router.queuedExpenses) { expense in
+                        Button {
+                            router.review(expense)
+                        } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(expense.title.isEmpty ? "Compra sem descrição" : expense.title)
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(expense.receivedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(WalletAmountParser.parse(expense.amountText).map { BudgetStore.formatBRL($0) } ?? "Verificar valor")
+                                    .font(.subheadline.weight(.semibold))
+                                Image(systemName: "chevron.right").font(.caption)
+                            }
+                        }
+                    }
+                    Text("Reveja, categorize e salve na data da compra, ou ignore. Fechar a confirmação sem salvar mantém a pendência.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             }
             Section("1. Testar o aplicativo") {
                 Button {
@@ -760,7 +834,7 @@ private struct ApplePaySetupView: View {
                 } label: {
                     Label("Abrir confirmação de teste", systemImage: "checkmark.circle")
                 }
-                Text("A tela deverá abrir com R$ 12,34. O teste não pode ser salvo; toque em Ignorar.")
+                Text("A tela deverá abrir com R$ 12,34. O teste não pode ser salvo; toque em Fechar teste.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("2. Testar no app Atalhos") {
@@ -778,7 +852,7 @@ private struct ApplePaySetupView: View {
                     .font(.subheadline)
                 Text("No campo Valor, selecione a variável Entrada do Atalho/Transação e escolha o dado Valor se o iOS oferecer. No campo Estabelecimento, selecione o nome do comerciante, se disponível. Os nomes podem variar conforme a versão do iOS.")
                     .font(.subheadline)
-                Text("Teste em uma compra por aproximação. Nem toda compra online ou notificação bancária aciona essa automação; os dados disponíveis dependem do iOS e do cartão.")
+                Text("Teste em uma compra por aproximação. Ela deverá aparecer em Compras para revisar na próxima vez que abrir o aplicativo. Nem toda compra online ou notificação bancária aciona a automação; os dados disponíveis dependem do iOS e do cartão.")
                     .font(.footnote).foregroundStyle(.secondary)
                 Link("Documentação oficial da Apple", destination: URL(string: "https://support.apple.com/pt-br/guide/shortcuts/apd65c67538a/ios")!)
             }
@@ -808,6 +882,7 @@ struct ApplePayConfirmSheet: View {
     @Environment(\.dismiss) var dismiss
 
     let pending: PendingApplePayExpense
+    let onIgnored: () -> Void
     let onSaved: (Date) -> Void
 
     @State private var amountText: String
@@ -824,13 +899,16 @@ struct ApplePayConfirmSheet: View {
     init(
         pending: PendingApplePayExpense,
         defaultCategory: String,
+        onIgnored: @escaping () -> Void,
         onSaved: @escaping (Date) -> Void
     ) {
         self.pending = pending
+        self.onIgnored = onIgnored
         self.onSaved = onSaved
         _amountText = State(initialValue: pending.amountText)
         _titleText = State(initialValue: pending.title)
         _categoryName = State(initialValue: defaultCategory)
+        _date = State(initialValue: pending.receivedAt)
     }
 
     var body: some View {
@@ -872,8 +950,11 @@ struct ApplePayConfirmSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Ignorar") { dismiss() }
-                        .foregroundStyle(Color.red)
+                    Button(pending.isTest ? "Fechar teste" : "Ignorar") {
+                        onIgnored()
+                        dismiss()
+                    }
+                    .foregroundStyle(Color.red)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Salvar") {

@@ -14,7 +14,7 @@ Aplicativo nativo (SwiftUI, iOS 17 ou superior) para acompanhar despesas e orça
 
 ## Apple Pay / Carteira
 
-A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** prepara uma compra para revisão, categoria, parcelas e confirmação; não salva sem confirmar.
+A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** funciona em segundo plano: coloca a compra na fila persistente sem abrir o app. Ao abrir o Controle de Gastos, toque em Compras pendentes ou no menu Apple Pay para revisar, categorizar, parcelar, salvar ou ignorar. O lançamento usa a data em que foi recebido, que pode ser ajustada. O backup de gastos inclui lançamentos já confirmados; revise as pendências antes de mudar o instalador.
 
 1. No menu lateral do Controle de Gastos, abra **Apple Pay** e teste a janela local. O teste local não cadastra gastos.
 2. A tela Apple Pay possui o botão oficial para abrir os atalhos do aplicativo. Execute **Testar Apple Pay**, um atalho pronto que não salva dados. A ação **Registrar Gasto** também é fornecida automaticamente pelo app. A automação pessoal precisa ser configurada pelo usuário uma única vez.

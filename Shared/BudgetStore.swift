@@ -148,6 +148,8 @@ struct BudgetBackup: Codable {
     let categories: [CategoryItem]
     let recurringExpenses: [RecurringExpense]
     let categoryLimits: [String: Double]
+    // Missing in backups from build 27–30: planned values remain saved but inactive.
+    var enabledCategoryLimits: Set<String>? = nil
 }
 
 enum BudgetImportError: LocalizedError {
@@ -167,6 +169,7 @@ final class BudgetStore: ObservableObject {
     private static let categoriesKey = "custom_categories_v1"
     private static let recurringKey = "recurring_expenses_v1"
     private static let categoryLimitsKey = "category_limits_v1"
+    private static let enabledCategoryLimitsKey = "enabled_category_limits_v1"
     private static let migratedKey = "budget_storage_migrated_v1"
 
     private let defaults: UserDefaults
@@ -247,10 +250,18 @@ final class BudgetStore: ObservableObject {
         }
     }
 
-    @Published var categoryLimits: [String: Double] {
+    @Published private(set) var categoryLimits: [String: Double] {
         didSet {
             if let data = try? JSONEncoder().encode(categoryLimits) {
                 defaults.set(data, forKey: Self.categoryLimitsKey)
+            }
+        }
+    }
+
+    @Published private(set) var enabledCategoryLimits: Set<String> {
+        didSet {
+            if let data = try? JSONEncoder().encode(enabledCategoryLimits) {
+                defaults.set(data, forKey: Self.enabledCategoryLimitsKey)
             }
         }
     }
@@ -275,7 +286,7 @@ final class BudgetStore: ObservableObject {
                    let oldSuite = UserDefaults(suiteName: Self.dynamicAppGroupID) { legacy.append(oldSuite) }
                 legacy.append(.standard)
             }
-            for key in [Self.limitKey, Self.expensesKey, Self.categoriesKey, Self.recurringKey, Self.categoryLimitsKey] {
+            for key in [Self.limitKey, Self.expensesKey, Self.categoriesKey, Self.recurringKey, Self.categoryLimitsKey, Self.enabledCategoryLimitsKey] {
                 if destination.object(forKey: key) == nil,
                    let oldValue = legacy.lazy.compactMap({ $0.object(forKey: key) }).first {
                     destination.set(oldValue, forKey: key)
@@ -296,7 +307,14 @@ final class BudgetStore: ObservableObject {
         let existingCategories = decode([CategoryItem].self, key: Self.categoriesKey, fallback: [])
         self.categories = existingCategories.isEmpty ? CategoryItem.defaults : existingCategories
         self.recurringExpenses = decode([RecurringExpense].self, key: Self.recurringKey, fallback: [])
-        self.categoryLimits = decode([String: Double].self, key: Self.categoryLimitsKey, fallback: [:])
+        let savedCategoryLimits = decode([String: Double].self, key: Self.categoryLimitsKey, fallback: [:])
+        self.categoryLimits = savedCategoryLimits
+        let validNames = Set((existingCategories.isEmpty ? CategoryItem.defaults : existingCategories).map { $0.name })
+        let savedEnabled = decode(Set<String>.self, key: Self.enabledCategoryLimitsKey, fallback: [])
+        self.enabledCategoryLimits = Set(savedEnabled.filter { name in
+            guard let value = savedCategoryLimits[name] else { return false }
+            return validNames.contains(name) && value.isFinite && value > 0
+        })
 
         if !extensionProcess {
             // Persist explicit initial keys so a widget does not confuse a valid
@@ -361,7 +379,11 @@ final class BudgetStore: ObservableObject {
             var rules = recurringExpenses
             for i in rules.indices where rules[i].category == oldName { rules[i].category = trimmed }
             recurringExpenses = rules
-            if let oldLimit = categoryLimits.removeValue(forKey: oldName) { categoryLimits[trimmed] = oldLimit }
+            let wasEnabled = enabledCategoryLimits.remove(oldName) != nil
+            if let oldLimit = categoryLimits.removeValue(forKey: oldName) {
+                categoryLimits[trimmed] = oldLimit
+                if wasEnabled { setCategoryLimitEnabled(true, for: trimmed) }
+            }
         }
     }
 
@@ -370,6 +392,7 @@ final class BudgetStore: ObservableObject {
         guard let target = categories.first(where: { $0.id == id }) else { return }
         categories.removeAll { $0.id == id }
         categoryLimits.removeValue(forKey: target.name)
+        enabledCategoryLimits.remove(target.name)
     }
 
     // MARK: - Lançamentos
@@ -571,14 +594,38 @@ final class BudgetStore: ObservableObject {
     // MARK: - Limites por categoria
 
     func setCategoryLimit(_ amount: Double?, for name: String) {
-        if let amount = amount, amount.isFinite, amount > 0 { categoryLimits[name] = amount }
-        else { categoryLimits.removeValue(forKey: name) }
+        guard categories.contains(where: { $0.name == name }) else { return }
+        if let amount = amount {
+            guard amount.isFinite && amount > 0 else { return }
+            // Saving a planned value is independent from the activation switch.
+            categoryLimits[name] = amount
+        } else {
+            enabledCategoryLimits.remove(name)
+            categoryLimits.removeValue(forKey: name)
+        }
+    }
+
+    func hasValidCategoryLimit(for name: String) -> Bool {
+        guard let amount = categoryLimits[name] else { return false }
+        return amount.isFinite && amount > 0 && categories.contains(where: { $0.name == name })
+    }
+
+    func isCategoryLimitEnabled(for name: String) -> Bool {
+        enabledCategoryLimits.contains(name) && hasValidCategoryLimit(for: name)
+    }
+
+    func setCategoryLimitEnabled(_ enabled: Bool, for name: String) {
+        if enabled && hasValidCategoryLimit(for: name) {
+            enabledCategoryLimits.insert(name)
+        } else {
+            enabledCategoryLimits.remove(name)
+        }
     }
 
     func categoryBudgetStatuses(for month: Date) -> [CategoryBudgetStatus] {
         let totals = Dictionary(grouping: expenses(for: month), by: { $0.category })
-        return categoryLimits.compactMap { name, limit in
-            guard limit.isFinite, limit > 0 else { return nil }
+        return categoryLimits.compactMap { (name, limit) -> CategoryBudgetStatus? in
+            guard isCategoryLimitEnabled(for: name) else { return nil }
             let total = (totals[name] ?? []).reduce(0.0) { $0 + $1.amount }
             return CategoryBudgetStatus(name: name, spent: total, limit: limit)
         }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -588,7 +635,8 @@ final class BudgetStore: ObservableObject {
 
     func makeBackup() -> BudgetBackup {
         BudgetBackup(version: 1, createdAt: Date(), limit: limit, expenses: expenses,
-                     categories: categories, recurringExpenses: recurringExpenses, categoryLimits: categoryLimits)
+                     categories: categories, recurringExpenses: recurringExpenses, categoryLimits: categoryLimits,
+                     enabledCategoryLimits: enabledCategoryLimits)
     }
 
     func backupData() throws -> Data {
@@ -617,7 +665,10 @@ final class BudgetStore: ObservableObject {
                   $0.amount.isFinite && $0.amount > 0 && (1...31).contains($0.dayOfMonth) &&
                   $0.nextDate.timeIntervalSinceReferenceDate.isFinite
               }),
-              backup.categoryLimits.values.allSatisfy({ $0.isFinite && $0 > 0 }) else {
+              backup.categoryLimits.values.allSatisfy({ $0.isFinite && $0 > 0 }),
+              (backup.enabledCategoryLimits ?? []).allSatisfy({ name in
+                  backup.categoryLimits[name] != nil && backup.categories.contains(where: { $0.name == name })
+              }) else {
             throw BudgetImportError.invalidData
         }
     }
@@ -630,6 +681,7 @@ final class BudgetStore: ObservableObject {
         expenses = backup.expenses
         recurringExpenses = backup.recurringExpenses
         categoryLimits = backup.categoryLimits
+        enabledCategoryLimits = backup.enabledCategoryLimits ?? []
         batchUpdating = false
         materializeRecurringExpenses(now: now)
         reloadWidgets()

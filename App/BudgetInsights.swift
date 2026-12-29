@@ -347,52 +347,76 @@ private struct CategoryLimitsView: View {
         List {
             Section {
                 Text("Limites por categoria").font(.title2.bold())
-                Text("Acompanhe o consumo de \(BudgetStore.formatMonthTitle(month).lowercased()). As metas são mensais; o app sinaliza 75%, 90% e 100% do limite.")
+                Text("Acompanhe o consumo de \(BudgetStore.formatMonthTitle(month).lowercased()). Salve os valores planejados e ative apenas as categorias desejadas. Os limites ativos sinalizam 75%, 90% e 100% do consumo.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Section("Categorias") {
                 ForEach(store.categories) { category in
-                    Button {
-                        editingName = category.name
-                        if let limit = store.categoryLimits[category.name] {
-                            amountText = String(format: "%.2f", limit).replacingOccurrences(of: ".", with: ",")
-                        } else { amountText = "" }
-                        showEditor = true
-                    } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Circle().fill(category.color).frame(width: 10, height: 10)
-                                Text(category.name).foregroundStyle(.primary)
-                                Spacer()
-                                Image(systemName: "pencil").foregroundStyle(insightsAccent).font(.caption)
-                            }
-                            if let status = statuses.first(where: { $0.name == category.name }) {
-                                HStack {
-                                    Text("\(brl(status.spent)) / \(brl(status.limit))")
-                                        .font(.caption).foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text(String(format: "%.0f%%", status.progress * 100))
-                                        .font(.caption.bold()).foregroundStyle(statusColor(status.threshold))
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 8) {
+                            Circle().fill(category.color).frame(width: 10, height: 10)
+                            Text(category.name).foregroundStyle(.primary).font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Button {
+                                editingName = category.name
+                                if let limit = store.categoryLimits[category.name] {
+                                    amountText = String(format: "%.2f", limit).replacingOccurrences(of: ".", with: ",")
+                                } else { amountText = "" }
+                                showEditor = true
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if let limit = store.categoryLimits[category.name] {
+                                        Text(brl(limit)).font(.subheadline.weight(.medium))
+                                    } else {
+                                        Text("Definir valor").font(.subheadline)
+                                    }
+                                    Image(systemName: "pencil").font(.caption)
                                 }
-                                ProgressView(value: min(max(0, status.progress), 1))
-                                    .tint(statusColor(status.threshold))
-                                if status.threshold > 0 {
-                                    Label("\(status.threshold)% do limite atingido", systemImage: "exclamationmark.triangle.fill")
-                                        .font(.caption2).foregroundStyle(statusColor(status.threshold))
-                                }
-                            } else {
-                                Text("Sem limite definido").font(.caption).foregroundStyle(.secondary)
+                                .foregroundStyle(insightsAccent)
                             }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Editar valor planejado para \(category.name)")
                         }
-                        .padding(.vertical, 4)
+
+                        Toggle(isOn: Binding(
+                            get: { store.isCategoryLimitEnabled(for: category.name) },
+                            set: { store.setCategoryLimitEnabled($0, for: category.name) }
+                        )) {
+                            Text("Ativar limite").font(.caption.weight(.medium))
+                        }
+                        .tint(insightsAccent)
+                        .disabled(!store.hasValidCategoryLimit(for: category.name))
+                        .accessibilityLabel("Ativar limite de \(category.name)")
+
+                        if let status = statuses.first(where: { $0.name == category.name }) {
+                            HStack {
+                                Text("\(brl(status.spent)) / \(brl(status.limit))")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Spacer()
+                                Text(String(format: "%.0f%%", status.progress * 100))
+                                    .font(.caption.bold()).foregroundStyle(statusColor(status.threshold))
+                            }
+                            ProgressView(value: min(max(0, status.progress), 1))
+                                .tint(statusColor(status.threshold))
+                            if status.threshold > 0 {
+                                Label("\(status.threshold)% do limite atingido", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.caption2).foregroundStyle(statusColor(status.threshold))
+                            }
+                        } else if store.hasValidCategoryLimit(for: category.name) {
+                            Text("Valor planejado salvo · Limite desativado")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        } else {
+                            Text("Defina um valor para poder ativar o limite.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
                     }
-                    .buttonStyle(.plain)
+                    .padding(.vertical, 4)
                 }
             }
             Section("Alertas no iPhone") {
                 if notificationStatus == .authorized || notificationStatus == .provisional {
                     Label("Notificações ativadas", systemImage: "bell.badge.fill").foregroundStyle(.green)
-                    Text("Ao registrar ou editar gastos do mês atual, o app avisa quando você cruza uma nova faixa do limite.")
+                    Text("Ao registrar ou editar gastos do mês atual, o app avisa quando você cruza uma nova faixa de um limite ativo.")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else if notificationStatus == .denied {
                     Text("Notificações desativadas. Você ainda verá os alertas neste painel. Se desejar, permita notificações nas configurações do iPhone.")
@@ -416,14 +440,14 @@ private struct CategoryLimitsView: View {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             notificationStatus = settings.authorizationStatus
         }
-        .alert("Limite de \(editingName)", isPresented: $showEditor) {
+        .alert("Valor planejado de \(editingName)", isPresented: $showEditor) {
             TextField("Valor mensal (R$)", text: $amountText).keyboardType(.decimalPad)
             Button("Salvar") {
                 if let amount = parsePositiveAmount(amountText) { store.setCategoryLimit(amount, for: editingName) }
             }
-            Button("Remover limite", role: .destructive) { store.setCategoryLimit(nil, for: editingName) }
+            Button("Apagar valor", role: .destructive) { store.setCategoryLimit(nil, for: editingName) }
             Button("Cancelar", role: .cancel) {}
-        } message: { Text("Informe um valor maior que zero.") }
+        } message: { Text("Informe um valor maior que zero. Salvar não ativa um limite desativado.") }
         .alert("Não foi possível ativar notificações", isPresented: $notificationError) { Button("OK", role: .cancel) {} }
     }
 }

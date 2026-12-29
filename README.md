@@ -7,7 +7,7 @@ Aplicativo nativo (SwiftUI, iOS 17 ou superior) para acompanhar despesas e orça
 - Painel de gastos mensais, saldo disponível e comparação por mês.
 - Projeção dos seis próximos meses, considerando parcelas e despesas recorrentes.
 - Gestão de despesas fixas e recorrentes.
-- Limites por categoria, com indicação de 75%, 90% e 100% do orçamento utilizado.
+- Limites por categoria opcionais, desativados por padrão; o valor pode ser salvo e a categoria ativada quando desejar, com alertas de 75%, 90% e 100% somente quando ativa.
 - Exportação de lançamentos em CSV e backup/restauração em JSON.
 - Atalhos e registro de compras, categorias e edição de despesas já existentes.
 - Widget com valores reais quando o compartilhamento de dados está disponível; exibe um aviso quando a instalação não concede acesso em vez de mostrar zero incorretamente.

@@ -90,6 +90,7 @@ final class BudgetStoreTests: XCTestCase {
         let store = BudgetStore(defaultsOverride: freshDefaults(), now: day(2027, 1, 1))
         let category = store.categories.first!
         store.setCategoryLimit(100, for: category.name)
+        store.setCategoryLimitEnabled(true, for: category.name)
         store.addExpense(title: "A", totalAmount: 75, date: day(2027, 1, 5), category: category.name, installments: 1)
         XCTAssertEqual(store.categoryBudgetStatuses(for: day(2027, 1, 1)).first?.threshold, 75)
         store.addExpense(title: "B", totalAmount: 15, date: day(2027, 1, 6), category: category.name, installments: 1)
@@ -99,6 +100,8 @@ final class BudgetStoreTests: XCTestCase {
         store.updateCategory(id: category.id, newName: "Renomeada", newColorHex: category.colorHex)
         XCTAssertEqual(store.categoryLimits["Renomeada"], 100)
         XCTAssertNil(store.categoryLimits[category.name])
+        XCTAssertTrue(store.isCategoryLimitEnabled(for: "Renomeada"))
+        XCTAssertFalse(store.enabledCategoryLimits.contains(category.name))
         XCTAssertEqual(store.categoryBudgetStatuses(for: day(2027, 1, 1)).first?.spent, 100)
     }
 
@@ -109,6 +112,8 @@ final class BudgetStoreTests: XCTestCase {
         source.addRecurringExpense(title: "Mensalidade", amount: 130, category: "Casa",
                                    firstDate: day(2027, 1, 20), now: day(2027, 1, 1))
         source.setCategoryLimit(500, for: "Mercado")
+        source.setCategoryLimitEnabled(true, for: "Mercado")
+        source.setCategoryLimit(300, for: "Casa")
         let backup = try BudgetStore.decodeBackup(source.backupData())
         let target = BudgetStore(defaultsOverride: freshDefaults(), now: day(2027, 1, 1))
         try target.restoreBackup(backup, now: day(2027, 1, 1))
@@ -116,6 +121,9 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertEqual(Set(target.expenses.map { $0.id }), Set(source.expenses.map { $0.id }))
         XCTAssertEqual(target.recurringExpenses.first?.amount, 130)
         XCTAssertEqual(target.categoryLimits["Mercado"], 500)
+        XCTAssertTrue(target.isCategoryLimitEnabled(for: "Mercado"))
+        XCTAssertEqual(target.categoryLimits["Casa"], 300)
+        XCTAssertFalse(target.isCategoryLimitEnabled(for: "Casa"))
         let invalid = BudgetBackup(version: 1, createdAt: Date(), limit: 9000,
                                    expenses: backup.expenses + backup.expenses,
                                    categories: backup.categories,
@@ -124,6 +132,67 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertThrowsError(try target.restoreBackup(invalid))
         XCTAssertEqual(target.limit, 2500)
         XCTAssertEqual(target.expenses.count, 2)
+    }
+
+    func testCategoryLimitActivationIsIndependentAndPersists() throws {
+        let defaults = freshDefaults()
+        let now = day(2027, 1, 1)
+        let store = BudgetStore(defaultsOverride: defaults, now: now)
+        let category = store.categories.first!
+        XCTAssertFalse(store.isCategoryLimitEnabled(for: category.name))
+        store.setCategoryLimitEnabled(true, for: category.name)
+        XCTAssertFalse(store.isCategoryLimitEnabled(for: category.name), "Cannot enable before a valid value")
+        store.setCategoryLimit(100, for: category.name)
+        store.addExpense(title: "Teste", totalAmount: 95, date: now, category: category.name, installments: 1)
+        XCTAssertEqual(store.categoryLimits[category.name], 100)
+        XCTAssertFalse(store.isCategoryLimitEnabled(for: category.name), "Saving does not enable")
+        XCTAssertTrue(store.categoryBudgetStatuses(for: now).isEmpty)
+        store.setCategoryLimitEnabled(true, for: category.name)
+        XCTAssertEqual(store.categoryBudgetStatuses(for: now).first?.threshold, 90)
+
+        let reloaded = BudgetStore(defaultsOverride: defaults, now: now)
+        XCTAssertTrue(reloaded.isCategoryLimitEnabled(for: category.name))
+        XCTAssertEqual(reloaded.categoryLimits[category.name], 100)
+        reloaded.setCategoryLimitEnabled(false, for: category.name)
+        reloaded.setCategoryLimit(150, for: category.name)
+        XCTAssertFalse(reloaded.isCategoryLimitEnabled(for: category.name))
+        XCTAssertEqual(reloaded.categoryLimits[category.name], 150)
+        XCTAssertTrue(reloaded.categoryBudgetStatuses(for: now).isEmpty)
+
+        let disabledReload = BudgetStore(defaultsOverride: defaults, now: now)
+        XCTAssertFalse(disabledReload.isCategoryLimitEnabled(for: category.name))
+        XCTAssertEqual(disabledReload.categoryLimits[category.name], 150)
+        disabledReload.setCategoryLimitEnabled(true, for: category.name)
+        disabledReload.setCategoryLimit(nil, for: category.name)
+        XCTAssertFalse(disabledReload.isCategoryLimitEnabled(for: category.name))
+        XCTAssertNil(disabledReload.categoryLimits[category.name])
+
+        disabledReload.setCategoryLimit(200, for: category.name)
+        disabledReload.setCategoryLimitEnabled(true, for: category.name)
+        disabledReload.deleteCategory(id: category.id)
+        XCTAssertNil(disabledReload.categoryLimits[category.name])
+        XCTAssertFalse(disabledReload.enabledCategoryLimits.contains(category.name))
+    }
+
+    func testLegacyCategoryLimitsRemainSavedButDisableOnFirstUpgradeAndRestore() throws {
+        let now = day(2027, 1, 1)
+        let defaults = freshDefaults()
+        defaults.set(try JSONEncoder().encode(["Mercado": 100.0]), forKey: "category_limits_v1")
+        let migrated = BudgetStore(defaultsOverride: defaults, now: now)
+        XCTAssertEqual(migrated.categoryLimits["Mercado"], 100)
+        XCTAssertFalse(migrated.isCategoryLimitEnabled(for: "Mercado"))
+        XCTAssertTrue(migrated.categoryBudgetStatuses(for: now).isEmpty)
+
+        // Legacy app backup JSON contains amounts, but has no activation field.
+        let oldBackup = BudgetBackup(version: 1, createdAt: now, limit: 2000,
+                                    expenses: [], categories: migrated.categories,
+                                    recurringExpenses: [], categoryLimits: ["Mercado": 100.0])
+        let decoded = try BudgetStore.decodeBackup(JSONEncoder().encode(oldBackup))
+        XCTAssertNil(decoded.enabledCategoryLimits)
+        migrated.setCategoryLimitEnabled(true, for: "Mercado")
+        try migrated.restoreBackup(decoded, now: now)
+        XCTAssertEqual(migrated.categoryLimits["Mercado"], 100)
+        XCTAssertFalse(migrated.isCategoryLimitEnabled(for: "Mercado"))
     }
 
     func testCSVQuotesSemicolonsAndProtectsSpreadsheetFormulas() {

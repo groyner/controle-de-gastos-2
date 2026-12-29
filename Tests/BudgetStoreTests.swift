@@ -23,6 +23,17 @@ final class BudgetStoreTests: XCTestCase {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testSidebarSwipeOpensOnlyFromLeftEdgeAndClosesInReverse() {
+        XCTAssertTrue(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: 90, height: 10)))
+        XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 100, translation: CGSize(width: 90, height: 10)))
+        XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: 75, height: 120)))
+        XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: 40, height: 2)))
+        XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: -90, height: 2)))
+        XCTAssertTrue(SidebarSwipe.shouldClose(translation: CGSize(width: -90, height: 10)))
+        XCTAssertFalse(SidebarSwipe.shouldClose(translation: CGSize(width: -75, height: 100)))
+        XCTAssertFalse(SidebarSwipe.shouldClose(translation: CGSize(width: 90, height: 10)))
+    }
+
     func testDailyHistoryIncludesEmptyDaysAndOnlySelectedMonth() {
         let store = BudgetStore(defaultsOverride: freshDefaults(), now: day(2028, 2, 1))
         let calendar = Calendar.current

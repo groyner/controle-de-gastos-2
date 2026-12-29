@@ -1,5 +1,18 @@
 import SwiftUI
 
+/// Restrict opening to a deliberate horizontal swipe from the left edge,
+/// so chart interaction and ordinary vertical scrolling do not open the drawer.
+enum SidebarSwipe {
+    static func shouldOpen(startX: CGFloat, translation: CGSize) -> Bool {
+        (0...44).contains(startX) && translation.width >= 65 &&
+        translation.width > abs(translation.height) * 1.4
+    }
+
+    static func shouldClose(translation: CGSize) -> Bool {
+        translation.width <= -65 && -translation.width > abs(translation.height) * 1.4
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
     @ObservedObject private var intentRouter = PendingIntentRouter.shared
@@ -103,6 +116,19 @@ struct ContentView: View {
                 .zIndex(2)
             }
         }
+        .contentShape(Rectangle())
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .global)
+                .onEnded { value in
+                    if showMenu {
+                        if SidebarSwipe.shouldClose(translation: value.translation) {
+                            closeMenu()
+                        }
+                    } else if SidebarSwipe.shouldOpen(startX: value.startLocation.x, translation: value.translation) {
+                        openMenu()
+                    }
+                }
+        )
         .onAppear {
             syncSelectedCategory()
             store.materializeRecurringExpenses()
@@ -156,11 +182,7 @@ struct ContentView: View {
 
     private var navigationHeader: some View {
         HStack(spacing: 12) {
-            Button {
-                focusedField = false
-                confirmingDeleteID = nil
-                withAnimation(.easeInOut(duration: 0.22)) { showMenu = true }
-            } label: {
+            Button { openMenu() } label: {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 19, weight: .semibold))
                     .frame(width: 44, height: 44)
@@ -248,6 +270,13 @@ struct ContentView: View {
             .padding(20)
         }
         .foregroundStyle(Color.white)
+    }
+
+    private func openMenu() {
+        guard !showMenu else { return }
+        focusedField = false
+        confirmingDeleteID = nil
+        withAnimation(.easeInOut(duration: 0.22)) { showMenu = true }
     }
 
     private func closeMenu() {

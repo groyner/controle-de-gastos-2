@@ -12,6 +12,20 @@ Aplicativo nativo (SwiftUI, iOS 17 ou superior) para acompanhar despesas e orça
 - Atalhos e registro de compras, categorias e edição de despesas já existentes.
 - Widget com valores reais quando o compartilhamento de dados está disponível; exibe um aviso quando a instalação não concede acesso em vez de mostrar zero incorretamente.
 
+## Apple Pay / Carteira
+
+A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** prepara uma compra para revisão, categoria, parcelas e confirmação; não salva sem confirmar.
+
+1. No menu lateral do Controle de Gastos, abra **Apple Pay** e teste a janela local. O teste local não cadastra gastos.
+2. A tela Apple Pay possui o botão oficial para abrir os atalhos do aplicativo. Execute **Testar Apple Pay**, um atalho pronto que não salva dados. A ação **Registrar Gasto** também é fornecida automaticamente pelo app. A automação pessoal precisa ser configurada pelo usuário uma única vez.
+3. Abra Atalhos > Automação > + > Transação. Selecione os cartões da Carteira e Executar Imediatamente. Crie uma automação em branco e adicione Registrar Gasto.
+4. Se o iOS disponibilizar os dados da transação, associe o Valor da Entrada do Atalho ao campo Valor e o nome do comerciante à Descrição. A disponibilidade e os rótulos variam conforme o iOS e o cartão.
+5. Teste uma compra por aproximação. O acionador não é uma captura de todas as notificações, compras online ou histórico anterior.
+
+Se a ação não aparecer em Atalhos, abra o aplicativo instalado pelo menos uma vez e procure novamente. O esquema de URL também permanece disponível: `controledegastos://registrar?valor=12%2C34&descricao=Teste`.
+
+[Guia da Apple sobre acionadores de Transação](https://support.apple.com/pt-br/guide/shortcuts/apd65c67538a/ios).
+
 ## Compilação e instalação
 
 O workflow **Build IPA** no GitHub Actions usa XcodeGen e Xcode e gera dois artefatos:

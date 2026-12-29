@@ -23,6 +23,22 @@ final class BudgetStoreTests: XCTestCase {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely() {
+        XCTAssertEqual(WalletAmountParser.parse("R$ 1.234,56"), 1234.56)
+        XCTAssertEqual(WalletAmountParser.parse("BRL 1,234.56"), 1234.56)
+        XCTAssertEqual(WalletAmountParser.parse("25,90"), 25.90)
+        XCTAssertEqual(WalletAmountParser.parse("25.90"), 25.90)
+        XCTAssertEqual(WalletAmountParser.parse("1.234"), 1234)
+        XCTAssertEqual(WalletAmountParser.parse("0,50"), 0.5)
+        XCTAssertEqual(WalletAmountParser.formatted("1,234.56"), "1234,56")
+        XCTAssertNil(WalletAmountParser.parse("-25,90"))
+        XCTAssertNil(WalletAmountParser.parse("1,23,4"))
+        XCTAssertNil(WalletAmountParser.parse("12.34,56"))
+        XCTAssertNil(WalletAmountParser.parse("texto 123"))
+        XCTAssertNil(WalletAmountParser.parse("0"))
+        XCTAssertNil(WalletAmountParser.parse(""))
+    }
+
     func testCategoryChartStacksAmountsWithoutChangingPeriodTotal() {
         let segments = CategoryChartSegment.grouped([
             (category: "Mercado", amount: 30.0),

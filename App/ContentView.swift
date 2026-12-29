@@ -1,4 +1,5 @@
 import SwiftUI
+import AppIntents
 
 /// Restrict opening to a deliberate horizontal swipe from the left edge,
 /// so chart interaction and ordinary vertical scrolling do not open the drawer.
@@ -42,12 +43,14 @@ struct ContentView: View {
         case home = "Início"
         case summary = "Resumo financeiro"
         case planning = "Planejamento"
+        case applePay = "Apple Pay"
 
         var icon: String {
             switch self {
             case .home: return "house"
             case .summary: return "chart.bar.xaxis"
             case .planning: return "calendar.badge.clock"
+            case .applePay: return "creditcard.fill"
             }
         }
 
@@ -56,6 +59,7 @@ struct ContentView: View {
             case .home: return "Adicionar e consultar lançamentos"
             case .summary: return "Histórico diário, mensal e categorias"
             case .planning: return "Previsão, despesas fixas, limites e backup"
+            case .applePay: return "Configurar e testar a integração"
             }
         }
     }
@@ -92,6 +96,8 @@ struct ContentView: View {
                     summaryPage
                 case .planning:
                     planningPage
+                case .applePay:
+                    ApplePaySetupView()
                 }
             }
             .accessibilityHidden(showMenu)
@@ -684,7 +690,8 @@ struct ContentView: View {
         let rawAmount = items.first(where: { $0.name == "valor" })?.value ?? ""
         let rawDesc = items.first(where: { $0.name == "descricao" })?.value ?? ""
 
-        intentRouter.trigger(rawAmount: rawAmount, rawDescription: rawDesc)
+        guard items.contains(where: { $0.name == "valor" || $0.name == "descricao" }) else { return }
+        intentRouter.trigger(rawAmount: rawAmount, rawDescription: rawDesc, source: "Link de Atalhos")
     }
 
     private func syncSelectedCategory() {
@@ -733,6 +740,67 @@ struct ContentView: View {
     }
 }
 
+// MARK: - Configuração e diagnóstico Apple Pay
+
+private struct ApplePaySetupView: View {
+    @ObservedObject private var router = PendingIntentRouter.shared
+    private let accent = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    var body: some View {
+        List {
+            Section {
+                Label("Integração com a Carteira", systemImage: "creditcard.fill")
+                    .font(.title3.bold())
+                Text("O iOS não permite ler as notificações de outros apps. O Controle de Gastos recebe compras por uma automação de Transação no app Atalhos e pede confirmação antes de salvar.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Section("1. Testar o aplicativo") {
+                Button {
+                    router.trigger(rawAmount: "12,34", rawDescription: "Teste local (não salvar)", source: "Teste local", isTest: true)
+                } label: {
+                    Label("Abrir confirmação de teste", systemImage: "checkmark.circle")
+                }
+                Text("A tela deverá abrir com R$ 12,34. O teste não pode ser salvo; toque em Ignorar.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("2. Testar no app Atalhos") {
+                Text("Os atalhos Registrar Gasto e Testar Apple Pay já foram incluídos no app. Abra o botão abaixo e execute Testar Apple Pay. A janela de teste deverá abrir sem permitir salvar.")
+                    .font(.subheadline)
+                ShortcutsLink()
+                Text("A criação de uma automação pessoal de pagamento precisa ser feita no Atalhos uma única vez. O iOS não permite que outro app a crie ou ative em seu nome.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("3. Automatizar pagamentos") {
+                Link(destination: URL(string: "shortcuts://")!) {
+                    Label("Abrir Atalhos para criar automação", systemImage: "arrow.up.forward.app")
+                }
+                Text("No app Atalhos, abra Automação, toque em + e escolha Transação. Selecione os cartões da Carteira e Executar Imediatamente. Crie uma automação em branco e adicione Registrar Gasto.")
+                    .font(.subheadline)
+                Text("No campo Valor, selecione a variável Entrada do Atalho/Transação e escolha o dado Valor se o iOS oferecer. No campo Estabelecimento, selecione o nome do comerciante, se disponível. Os nomes podem variar conforme a versão do iOS.")
+                    .font(.subheadline)
+                Text("Teste em uma compra por aproximação. Nem toda compra online ou notificação bancária aciona essa automação; os dados disponíveis dependem do iOS e do cartão.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Link("Documentação oficial da Apple", destination: URL(string: "https://support.apple.com/pt-br/guide/shortcuts/apd65c67538a/ios")!)
+            }
+            Section("Diagnóstico nesta sessão") {
+                if let date = router.lastReceivedAt, let source = router.lastSource {
+                    Label("Recebido: \(source)", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                    Text(date.formatted(date: .abbreviated, time: .shortened))
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Label("Nenhum evento recebido nesta sessão", systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
+                Text("Se o teste local funcionar, mas o atalho não, confira a configuração da automação e os campos enviados.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .tint(accent)
+    }
+}
+
 // MARK: - Confirmação de Compra no Apple Pay
 
 struct ApplePayConfirmSheet: View {
@@ -771,9 +839,13 @@ struct ApplePayConfirmSheet: View {
                 bgColor.ignoresSafeArea()
 
                 Form {
-                    Section("Compra detectada no Apple Pay") {
+                    Section(pending.isTest ? "Teste local (sem registro)" : "Compra recebida pelo atalho") {
                         TextField("Valor (ex.: 25,90)", text: $amountText)
                             .keyboardType(.decimalPad)
+                        if WalletAmountParser.parse(amountText) == nil {
+                            Text("Confira o valor recebido ou digite o valor correto.")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
 
                         TextField("Estabelecimento / Descrição", text: $titleText)
 
@@ -809,6 +881,7 @@ struct ApplePayConfirmSheet: View {
                     }
                     .fontWeight(.semibold)
                     .foregroundStyle(accentButton)
+                    .disabled(pending.isTest || WalletAmountParser.parse(amountText) == nil)
                 }
             }
         }
@@ -816,15 +889,7 @@ struct ApplePayConfirmSheet: View {
     }
 
     private func save() {
-        let allowed = CharacterSet(charactersIn: "0123456789.,")
-        let filtered = amountText.unicodeScalars.filter { allowed.contains($0) }
-        var cleaned = String(String.UnicodeScalarView(filtered))
-        if cleaned.contains(",") {
-            cleaned = cleaned
-                .replacingOccurrences(of: ".", with: "")
-                .replacingOccurrences(of: ",", with: ".")
-        }
-        guard let value = Double(cleaned), value > 0 else { return }
+        guard !pending.isTest, let value = WalletAmountParser.parse(amountText) else { return }
 
         store.addExpense(
             title: titleText,

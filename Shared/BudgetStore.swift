@@ -123,6 +123,28 @@ struct DailyExpenseSummary: Identifiable {
     var total: Double { expenses.reduce(0) { $0 + $1.amount } }
 }
 
+struct FutureExpenseEntry: Identifiable {
+    enum Kind: Equatable {
+        case installment, recurring, other
+    }
+
+    let id: UUID
+    let title: String
+    let category: String
+    let amount: Double
+    let date: Date
+    let kind: Kind
+    let isProjected: Bool
+}
+
+struct FutureMonthSummary: Identifiable {
+    let month: Date
+    let entries: [FutureExpenseEntry]
+    var id: Date { month }
+    var total: Double { entries.reduce(0) { $0 + $1.amount } }
+    var installmentTotal: Double { entries.filter { $0.kind == .installment }.reduce(0) { $0 + $1.amount } }
+}
+
 struct MonthlyForecast: Identifiable {
     let month: Date
     let installments: Double
@@ -610,6 +632,53 @@ final class BudgetStore: ObservableObject {
         guard let base = cal.dateInterval(of: .month, for: date)?.start else { return [] }
         return (1...max(1, count)).compactMap {
             cal.date(byAdding: .month, value: $0, to: base).map { forecast(for: $0) }
+        }
+    }
+
+    /// Read-only schedule for today plus the requested number of future months.
+    /// Recurring rules are projected without saving new expenses.
+    func futureMonths(from date: Date = Date(), count: Int = 6) -> [FutureMonthSummary] {
+        let cal = Calendar.current
+        let cutoff = cal.startOfDay(for: date)
+        guard let base = cal.dateInterval(of: .month, for: cutoff)?.start else { return [] }
+        return (0...min(max(count, 1), 24)).compactMap { offset in
+            guard let month = cal.date(byAdding: .month, value: offset, to: base),
+                  let interval = cal.dateInterval(of: .month, for: month),
+                  let days = cal.range(of: .day, in: .month, for: month) else { return nil }
+
+            let items = expenses(for: month)
+            var entries = items.filter { $0.date >= cutoff }.map { expense in
+                let kind: FutureExpenseEntry.Kind
+                if expense.recurringRuleID != nil {
+                    kind = .recurring
+                } else if expense.installmentGroupID != nil || parseInstallmentTitle(expense.title) != nil {
+                    kind = .installment
+                } else {
+                    kind = .other
+                }
+                return FutureExpenseEntry(id: expense.id, title: expense.title, category: expense.category,
+                                          amount: expense.amount, date: expense.date, kind: kind, isProjected: false)
+            }
+            for rule in recurringExpenses where rule.nextDate < interval.end {
+                // A posted expense for this rule and month takes precedence, even if it is before today.
+                guard !items.contains(where: { $0.recurringRuleID == rule.id }) else { continue }
+                let occurrence: Date
+                if rule.nextDate >= interval.start {
+                    occurrence = rule.nextDate
+                } else {
+                    guard let projectedDate = cal.date(byAdding: .day,
+                          value: min(max(1, rule.dayOfMonth), days.count) - 1, to: interval.start) else { continue }
+                    occurrence = projectedDate
+                }
+                guard occurrence >= cutoff && occurrence < interval.end else { continue }
+                entries.append(FutureExpenseEntry(id: rule.id, title: rule.title, category: rule.category,
+                                                  amount: rule.amount, date: occurrence, kind: .recurring, isProjected: true))
+            }
+            entries.sort {
+                if $0.date == $1.date { return $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+                return $0.date < $1.date
+            }
+            return FutureMonthSummary(month: interval.start, entries: entries)
         }
     }
 

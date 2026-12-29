@@ -34,6 +34,32 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertFalse(SidebarSwipe.shouldClose(translation: CGSize(width: 90, height: 10)))
     }
 
+    func testFutureHistoryExcludesPastAndProjectsInstallmentsAndRecurringWithoutWriting() {
+        let store = BudgetStore(defaultsOverride: freshDefaults(), now: day(2027, 1, 1))
+        store.addExpense(title: "Compra", totalAmount: 300, date: day(2027, 1, 15), category: "Casa", installments: 3)
+        store.addExpense(title: "Passado", totalAmount: 20, date: day(2027, 1, 10), category: "Casa", installments: 1)
+        store.addExpense(title: "Hoje", totalAmount: 10, date: day(2027, 1, 16), category: "Casa", installments: 1)
+        store.addRecurringExpense(title: "Internet", amount: 120, category: "Casa",
+                                  firstDate: day(2027, 1, 31), now: day(2027, 1, 1))
+        let originalCount = store.expenses.count
+        let months = store.futureMonths(from: day(2027, 1, 16), count: 2)
+        XCTAssertEqual(months.count, 3)
+        XCTAssertEqual(months[0].total, 130, accuracy: 0.001)
+        XCTAssertEqual(months[0].installmentTotal, 0, accuracy: 0.001)
+        XCTAssertEqual(months[1].total, 220, accuracy: 0.001)
+        XCTAssertEqual(months[1].installmentTotal, 100, accuracy: 0.001)
+        XCTAssertEqual(months[2].total, 220, accuracy: 0.001)
+        XCTAssertEqual(months[1].entries.last?.date, day(2027, 2, 28))
+        XCTAssertEqual(months[1].entries.last?.isProjected, true)
+        XCTAssertEqual(months[1].total, store.forecast(for: day(2027, 2, 1)).total, accuracy: 0.001)
+        XCTAssertEqual(store.expenses.count, originalCount)
+
+        store.materializeRecurringExpenses(now: day(2027, 2, 1))
+        let reloaded = store.futureMonths(from: day(2027, 1, 16), count: 2)
+        XCTAssertEqual(reloaded[1].total, 220, accuracy: 0.001)
+        XCTAssertEqual(reloaded[1].entries.last?.isProjected, false)
+    }
+
     func testDailyHistoryIncludesEmptyDaysAndOnlySelectedMonth() {
         let store = BudgetStore(defaultsOverride: freshDefaults(), now: day(2028, 2, 1))
         let calendar = Calendar.current

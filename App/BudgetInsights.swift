@@ -42,6 +42,7 @@ struct BudgetDashboardCard: View {
     private enum HistoryPeriod: String, CaseIterable {
         case monthly = "Mensal"
         case daily = "Diário"
+        case future = "Futuros"
     }
 
     init(month: Date) { self.month = month }
@@ -97,7 +98,7 @@ struct BudgetDashboardCard: View {
                     }
                 }
             }
-            Picker("Histórico", selection: $period) {
+            Picker("Período", selection: $period) {
                 ForEach(HistoryPeriod.allCases, id: \.self) { value in
                     Text(value.rawValue).tag(value)
                 }
@@ -113,9 +114,11 @@ struct BudgetDashboardCard: View {
                 .chartYAxis(.hidden)
                 .frame(height: 112)
                 .accessibilityLabel("Gastos dos últimos seis meses")
-            } else {
+            } else if period == .daily {
                 DailyHistoryView(month: month)
                     .id(Calendar.current.dateInterval(of: .month, for: month)?.start ?? month)
+            } else {
+                FutureHistoryView()
             }
             if !alerts.isEmpty {
                 Divider()
@@ -213,6 +216,119 @@ private struct DailyHistoryView: View {
                         .foregroundStyle(.primary)
                     }
                     .tint(insightsAccent)
+                }
+            }
+        }
+    }
+}
+
+private struct FutureHistoryView: View {
+    @EnvironmentObject private var store: BudgetStore
+    @State private var range = 6
+
+    private func label(for entry: FutureExpenseEntry) -> String {
+        switch entry.kind {
+        case .installment: return "Parcela"
+        case .recurring: return entry.isProjected ? "Recorrente · estimativa" : "Recorrente"
+        case .other: return "Lançamento"
+        }
+    }
+
+    var body: some View {
+        let months = store.futureMonths(count: range)
+        let total = months.reduce(0) { $0 + $1.total }
+        let installments = months.reduce(0) { $0 + $1.installmentTotal }
+        let ticks = months.enumerated().filter { $0.offset % (range == 6 ? 1 : (range == 12 ? 2 : 4)) == 0 }.map { $0.element.month }
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("A partir de hoje").font(.subheadline.weight(.semibold))
+                Spacer()
+                Picker("Próximos meses", selection: $range) {
+                    Text("6 meses").tag(6)
+                    Text("12 meses").tag(12)
+                    Text("24 meses").tag(24)
+                }
+                .pickerStyle(.menu)
+                .tint(insightsAccent)
+            }
+            Text("Inclui o restante deste mês e os próximos \(range) meses. Despesas recorrentes ainda não registradas são estimativas.")
+                .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Total previsto").font(.caption).foregroundStyle(.secondary)
+                Text(brl(total)).font(.title3.bold()).foregroundStyle(insightsAccent)
+                Text("Em parcelas: \(brl(installments))").font(.caption).foregroundStyle(.secondary)
+            }
+            Chart(months) { summary in
+                BarMark(x: .value("Mês", summary.month, unit: .month),
+                        y: .value("Gastos previstos", summary.total))
+                    .foregroundStyle(insightsAccent)
+                    .cornerRadius(3)
+                    .accessibilityLabel(BudgetStore.formatMonthTitle(summary.month))
+                    .accessibilityValue(brl(summary.total))
+            }
+            .chartXAxis {
+                AxisMarks(values: ticks) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).year(.twoDigits))
+                }
+            }
+            .chartYAxis(.hidden)
+            .frame(height: 120)
+            .environment(\.locale, Locale(identifier: "pt_BR"))
+            .accessibilityLabel("Previsão de gastos por mês")
+
+            if total == 0 {
+                Text("Sem lançamentos futuros neste período.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Toque em um mês para consultar os lançamentos.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(months) { summary in
+                    Divider()
+                    if summary.entries.isEmpty {
+                        HStack {
+                            Text(BudgetStore.formatMonthTitle(summary.month))
+                            Spacer()
+                            Text(brl(0))
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    } else {
+                        DisclosureGroup {
+                            ForEach(summary.entries) { entry in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Circle().fill(store.color(for: entry.category))
+                                        .frame(width: 8, height: 8).padding(.top, 5)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.title).font(.caption.weight(.medium))
+                                        Text("\(BudgetStore.formatDateShort(entry.date)) · \(entry.category)")
+                                            .font(.caption2).foregroundStyle(.secondary)
+                                        Text(label(for: entry))
+                                            .font(.caption2).foregroundStyle(insightsAccent)
+                                    }
+                                    Spacer()
+                                    Text(brl(entry.amount))
+                                        .font(.caption.weight(.semibold))
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(BudgetStore.formatMonthTitle(summary.month))
+                                        .font(.subheadline.weight(.semibold))
+                                    Text("Parcelas: \(brl(summary.installmentTotal))")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(brl(summary.total))
+                                    .font(.subheadline.bold())
+                            }
+                            .foregroundStyle(.primary)
+                        }
+                        .tint(insightsAccent)
+                    }
                 }
             }
         }

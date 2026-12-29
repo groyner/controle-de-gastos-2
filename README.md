@@ -2,7 +2,7 @@
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.5.1** · [Baixar IPAs em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.5.1** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
@@ -46,11 +46,9 @@ Se a ação não aparecer em Atalhos, abra o aplicativo instalado pelo menos uma
 
 ## Compilação e instalação
 
-O workflow **Build IPA** no GitHub Actions usa XcodeGen e Xcode, realiza testes automatizados de regressão e gera dois artefatos:
-- `ControleDeGastos-IPA`: IPA sem assinatura, compatível com o fluxo de sideload já utilizado.
-- `ControleDeGastos-IPA-AppGroups`: IPA com assinatura ad hoc de preparação e os entitlements de App Groups incorporados. **Não é uma assinatura de distribuição válida**: o instalador ainda precisa reassinar e provisionar o aplicativo e a extensão.
+O workflow **Build IPA** usa XcodeGen e Xcode, realiza testes automatizados de regressão e gera um único artefato, `ControleDeGastos-IPA`, com o arquivo `ControleDeGastos.ipa` sem assinatura. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
 
-As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com os dois IPAs e os hashes SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
+As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com o IPA e seu hash SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
 
 Para atualizar pelo Sideloadly, use a mesma conta Apple e o mesmo bundle ID personalizado, se tiver utilizado um anteriormente. Não desinstale a versão atual antes de confirmar que os dados estão preservados. Abra o app atualizado e exporte um backup JSON antes de mudar de método de instalação.
 
@@ -58,7 +56,7 @@ Para atualizar pelo Sideloadly, use a mesma conta Apple e o mesmo bundle ID pers
 
 O app e a extensão precisam ter acesso ao mesmo App Group em seus perfis de provisionamento. A atualização do widget é agendada pelo iOS, não necessariamente instantânea.
 
-Se o Sideloadly não provisionar o grupo, teste a variante AppGroups. Se ainda não houver sincronização, uma alternativa gratuita a testar é o [AltStore Classic para Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) com a variante AppGroups e as extensões preservadas. Seu código de assinatura registra grupos de app e grava os identificadores autorizados no Info.plist. A disponibilidade real depende do perfil obtido na instalação; não é possível garantir sincronização apenas compilando o IPA.
+A sincronização do widget não funcionou na instalação testada com Sideloadly. O recurso continua no código, mas sua atualização depende do provisionamento correto; a variante experimental deixou de ser publicada.
 
 Referência: [App Groups na Apple](https://developer.apple.com/documentation/xcode/configuring-app-groups) e [implementação de provisionamento do AltStore](https://github.com/altstoreio/AltStore/blob/classic/AltStore/Operations/FetchProvisioningProfilesOperation.swift).
 

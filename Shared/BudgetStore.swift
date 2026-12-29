@@ -115,6 +115,14 @@ struct RecurringExpense: Identifiable, Codable {
     }
 }
 
+struct DailyExpenseSummary: Identifiable {
+    let date: Date
+    let day: Int
+    let expenses: [Expense]
+    var id: Date { date }
+    var total: Double { expenses.reduce(0) { $0 + $1.amount } }
+}
+
 struct MonthlyForecast: Identifiable {
     let month: Date
     let installments: Double
@@ -406,6 +414,20 @@ final class BudgetStore: ObservableObject {
 
     func totalSpent(for monthDate: Date) -> Double {
         expenses(for: monthDate).reduce(0) { $0 + $1.amount }
+    }
+
+    /// Every calendar day in the selected month, including days without transactions.
+    func dailyExpenseSummaries(for monthDate: Date, calendar: Calendar = .current) -> [DailyExpenseSummary] {
+        guard let interval = calendar.dateInterval(of: .month, for: monthDate),
+              let days = calendar.range(of: .day, in: .month, for: monthDate) else { return [] }
+        let monthItems = expenses.filter { $0.date >= interval.start && $0.date < interval.end }
+        let grouped = Dictionary(grouping: monthItems) { calendar.startOfDay(for: $0.date) }
+        return days.compactMap { day in
+            guard let date = calendar.date(byAdding: .day, value: day - days.lowerBound, to: interval.start) else { return nil }
+            let start = calendar.startOfDay(for: date)
+            let items = (grouped[start] ?? []).sorted { $0.date > $1.date }
+            return DailyExpenseSummary(date: start, day: day, expenses: items)
+        }
     }
 
     func categoryTotals(for monthDate: Date) -> [(name: String, color: Color, total: Double)] {

@@ -37,6 +37,12 @@ private struct MonthChartPoint: Identifiable {
 struct BudgetDashboardCard: View {
     @EnvironmentObject var store: BudgetStore
     var month: Date
+    @State private var period: HistoryPeriod = .monthly
+
+    private enum HistoryPeriod: String, CaseIterable {
+        case monthly = "Mensal"
+        case daily = "Diário"
+    }
 
     init(month: Date) { self.month = month }
 
@@ -91,14 +97,26 @@ struct BudgetDashboardCard: View {
                     }
                 }
             }
-            Chart(points) { point in
-                BarMark(x: .value("Mês", point.label), y: .value("Gastos", point.total))
-                    .foregroundStyle(Calendar.current.isDate(point.month, equalTo: month, toGranularity: .month) ? insightsAccent : insightsAccent.opacity(0.35))
-                    .cornerRadius(4)
+            Picker("Histórico", selection: $period) {
+                ForEach(HistoryPeriod.allCases, id: \.self) { value in
+                    Text(value.rawValue).tag(value)
+                }
             }
-            .chartYAxis(.hidden)
-            .frame(height: 112)
-            .accessibilityLabel("Gastos dos últimos seis meses")
+            .pickerStyle(.segmented)
+
+            if period == .monthly {
+                Chart(points) { point in
+                    BarMark(x: .value("Mês", point.label), y: .value("Gastos", point.total))
+                        .foregroundStyle(Calendar.current.isDate(point.month, equalTo: month, toGranularity: .month) ? insightsAccent : insightsAccent.opacity(0.35))
+                        .cornerRadius(4)
+                }
+                .chartYAxis(.hidden)
+                .frame(height: 112)
+                .accessibilityLabel("Gastos dos últimos seis meses")
+            } else {
+                DailyHistoryView(month: month)
+                    .id(Calendar.current.dateInterval(of: .month, for: month)?.start ?? month)
+            }
             if !alerts.isEmpty {
                 Divider()
                 ForEach(alerts) { status in
@@ -111,6 +129,93 @@ struct BudgetDashboardCard: View {
         .padding(16)
         .background(insightsCard, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.10), lineWidth: 1))
+    }
+}
+
+private struct DailyHistoryView: View {
+    @EnvironmentObject private var store: BudgetStore
+    let month: Date
+
+    private var days: [DailyExpenseSummary] { store.dailyExpenseSummaries(for: month) }
+
+    private var tickDays: [Int] {
+        guard let last = days.last?.day else { return [] }
+        return Array(Set([1, 5, 10, 15, 20, 25, last].filter { $0 <= last })).sorted()
+    }
+
+    var body: some View {
+        let summaries = days
+        let withExpenses = summaries.filter { !$0.expenses.isEmpty }.reversed()
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(BudgetStore.formatMonthTitle(month))
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(brl(summaries.reduce(0) { $0 + $1.total }))
+                    .font(.subheadline.bold())
+                    .lineLimit(1).minimumScaleFactor(0.65)
+            }
+            Chart(summaries) { summary in
+                BarMark(x: .value("Dia", summary.day), y: .value("Gastos", summary.total))
+                    .foregroundStyle(insightsAccent)
+                    .cornerRadius(2)
+                    .accessibilityLabel(BudgetStore.formatDateShort(summary.date))
+                    .accessibilityValue(brl(summary.total))
+            }
+            .chartXScale(domain: 0...(max(1, summaries.last?.day ?? 1) + 1))
+            .chartXAxis {
+                AxisMarks(values: tickDays) { _ in
+                    AxisGridLine()
+                    AxisValueLabel()
+                }
+            }
+            .chartYAxis(.hidden)
+            .frame(height: 120)
+            .accessibilityLabel("Gastos por dia do mês selecionado")
+
+            if withExpenses.isEmpty {
+                Text("Nenhum lançamento neste mês.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("Toque em um dia para ver os lançamentos.")
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(Array(withExpenses)) { summary in
+                    Divider()
+                    DisclosureGroup {
+                        ForEach(summary.expenses) { expense in
+                            HStack(alignment: .top, spacing: 8) {
+                                Circle().fill(store.color(for: expense.category))
+                                    .frame(width: 8, height: 8).padding(.top, 5)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(expense.title.isEmpty ? expense.category : expense.title)
+                                        .font(.caption.weight(.medium))
+                                    Text(expense.category)
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Text(brl(expense.amount))
+                                    .font(.caption.weight(.semibold))
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(BudgetStore.formatDateShort(summary.date))
+                                    .font(.subheadline.weight(.semibold))
+                                Text(summary.expenses.count == 1 ? "1 lançamento" : "\(summary.expenses.count) lançamentos")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(brl(summary.total))
+                                .font(.subheadline.bold())
+                        }
+                        .foregroundStyle(.primary)
+                    }
+                    .tint(insightsAccent)
+                }
+            }
+        }
     }
 }
 

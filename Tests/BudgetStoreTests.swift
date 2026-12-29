@@ -23,6 +23,27 @@ final class BudgetStoreTests: XCTestCase {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testDailyHistoryIncludesEmptyDaysAndOnlySelectedMonth() {
+        let store = BudgetStore(defaultsOverride: freshDefaults(), now: day(2028, 2, 1))
+        let calendar = Calendar.current
+        let morning = day(2028, 2, 2)
+        let evening = calendar.date(byAdding: .hour, value: 18, to: morning)!
+        store.addExpense(title: "Anterior", totalAmount: 99, date: day(2028, 1, 31), category: "Casa", installments: 1)
+        store.addExpense(title: "Manhã", totalAmount: 10, date: morning, category: "Casa", installments: 1)
+        store.addExpense(title: "Noite", totalAmount: 15, date: evening, category: "Casa", installments: 1)
+        store.addExpense(title: "Último dia", totalAmount: 30, date: day(2028, 2, 29), category: "Casa", installments: 1)
+        store.addExpense(title: "Próximo", totalAmount: 75, date: day(2028, 3, 1), category: "Casa", installments: 1)
+
+        let summaries = store.dailyExpenseSummaries(for: day(2028, 2, 15))
+        XCTAssertEqual(summaries.map(\.day), Array(1...29))
+        XCTAssertEqual(summaries[0].total, 0)
+        XCTAssertEqual(summaries[1].total, 25, accuracy: 0.001)
+        XCTAssertEqual(summaries[1].expenses.map(\.title), ["Noite", "Manhã"])
+        XCTAssertEqual(summaries.last?.total, 30)
+        XCTAssertEqual(summaries.reduce(0) { $0 + $1.total }, store.totalSpent(for: day(2028, 2, 1)), accuracy: 0.001)
+        XCTAssertEqual(store.dailyExpenseSummaries(for: day(2027, 2, 1)).count, 28)
+    }
+
     func testLegacyMigrationPreservesExpensesAndLimitAndDoesNotOverwriteNewData() throws {
         let old = freshDefaults()
         let target = freshDefaults()

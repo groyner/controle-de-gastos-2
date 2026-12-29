@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var confirmingDeleteID: UUID? = nil
     @State private var editingExpense: Expense? = nil
     @State private var showCategoriesSheet = false
+    @State private var showBudgetTools = false
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
@@ -121,6 +122,40 @@ struct ContentView: View {
                         }
                     }
                     .padding(.vertical, 6)
+
+                    BudgetDashboardCard(month: selectedMonth)
+                        .environmentObject(store)
+
+                    Button {
+                        focusedField = false
+                        showBudgetTools = true
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "chart.line.uptrend.xyaxis")
+                            Text("Planejamento, limites e backup")
+                                .font(.subheadline.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption)
+                        }
+                        .foregroundStyle(accentButton)
+                        .padding(14)
+                        .background(cardColor)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderColor, lineWidth: 1))
+                    }
+
+                    if !store.hasWidgetSharing {
+                        Button {
+                            showBudgetTools = true
+                        } label: {
+                            Label("Widget sem acesso aos dados compartilhados",
+                                  systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption2)
+                                .foregroundStyle(Color.orange)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                    }
 
                     // Formulário inline
                     VStack(spacing: 10) {
@@ -402,6 +437,11 @@ struct ContentView: View {
         }
         .onAppear {
             syncSelectedCategory()
+            store.materializeRecurringExpenses()
+            Task { @MainActor in BudgetAlertManager.evaluate(store.categoryBudgetStatuses(for: Date())) }
+        }
+        .onChange(of: store.categoryBudgetStatuses(for: Date()).map { "\($0.name)|\($0.threshold)" }) { _, _ in
+            Task { @MainActor in BudgetAlertManager.evaluate(store.categoryBudgetStatuses(for: Date())) }
         }
         .onChange(of: store.categories) { _, _ in
             syncSelectedCategory()
@@ -420,6 +460,10 @@ struct ContentView: View {
         }
         .sheet(item: $editingExpense) { expense in
             EditExpenseSheet(expense: expense)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showBudgetTools) {
+            BudgetToolsView(month: selectedMonth)
                 .environmentObject(store)
         }
         .sheet(isPresented: $showCategoriesSheet) {
@@ -496,7 +540,8 @@ struct ContentView: View {
                 .replacingOccurrences(of: ".", with: "")
                 .replacingOccurrences(of: ",", with: ".")
         }
-        return Double(cleaned)
+        guard let value = Double(cleaned), value.isFinite else { return nil }
+        return value
     }
 }
 

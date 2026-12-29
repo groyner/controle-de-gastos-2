@@ -69,6 +69,7 @@ struct Expense: Identifiable, Codable {
     var date: Date
     var category: String
     let installmentGroupID: UUID?
+    var recurringRuleID: UUID? = nil
 
     init(
         id: UUID = UUID(),
@@ -76,7 +77,8 @@ struct Expense: Identifiable, Codable {
         amount: Double,
         date: Date = Date(),
         category: String = "Outros",
-        installmentGroupID: UUID? = nil
+        installmentGroupID: UUID? = nil,
+        recurringRuleID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -84,35 +86,138 @@ struct Expense: Identifiable, Codable {
         self.date = date
         self.category = category
         self.installmentGroupID = installmentGroupID
+        self.recurringRuleID = recurringRuleID
+    }
+}
+
+struct RecurringExpense: Identifiable, Codable {
+    let id: UUID
+    var title: String
+    var amount: Double
+    var category: String
+    var nextDate: Date
+    var dayOfMonth: Int
+
+    init(id: UUID = UUID(), title: String, amount: Double, category: String, firstDate: Date) {
+        self.id = id
+        self.title = title
+        self.amount = amount
+        self.category = category
+        self.nextDate = firstDate
+        self.dayOfMonth = Calendar.current.component(.day, from: firstDate)
+    }
+
+    static func nextOccurrence(after date: Date, day: Int, calendar: Calendar = .current) -> Date? {
+        guard let monthStart = calendar.dateInterval(of: .month, for: date)?.start,
+              let nextStart = calendar.date(byAdding: .month, value: 1, to: monthStart),
+              let days = calendar.range(of: .day, in: .month, for: nextStart) else { return nil }
+        return calendar.date(byAdding: .day, value: min(max(1, day), days.count) - 1, to: nextStart)
+    }
+}
+
+struct MonthlyForecast: Identifiable {
+    let month: Date
+    let installments: Double
+    let recurring: Double
+    let other: Double
+    let limit: Double
+    var id: Date { month }
+    var total: Double { installments + recurring + other }
+    var remaining: Double { limit - total }
+}
+
+struct CategoryBudgetStatus: Identifiable {
+    let name: String
+    let spent: Double
+    let limit: Double
+    var id: String { name }
+    var progress: Double { limit > 0 ? spent / limit : 0 }
+    var threshold: Int {
+        if progress >= 1 { return 100 }
+        if progress >= 0.9 { return 90 }
+        if progress >= 0.75 { return 75 }
+        return 0
+    }
+}
+
+struct BudgetBackup: Codable {
+    let version: Int
+    let createdAt: Date
+    let limit: Double
+    let expenses: [Expense]
+    let categories: [CategoryItem]
+    let recurringExpenses: [RecurringExpense]
+    let categoryLimits: [String: Double]
+}
+
+enum BudgetImportError: LocalizedError {
+    case unsupportedVersion
+    case invalidData
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedVersion: return "Esta versão do backup não é compatível."
+        case .invalidData: return "O arquivo contém informações inválidas ou duplicadas. Seus dados não foram alterados."
+        }
     }
 }
 
 final class BudgetStore: ObservableObject {
-    private let limitKey = "monthly_limit"
-    private let expensesKey = "monthly_expenses_v2"
-    private let categoriesKey = "custom_categories_v1"
+    private static let limitKey = "monthly_limit"
+    private static let expensesKey = "monthly_expenses_v2"
+    private static let categoriesKey = "custom_categories_v1"
+    private static let recurringKey = "recurring_expenses_v1"
+    private static let categoryLimitsKey = "category_limits_v1"
+    private static let migratedKey = "budget_storage_migrated_v1"
 
     private let defaults: UserDefaults
+    private let isWidget: Bool
+    private let isTesting: Bool
+    private var batchUpdating = false
 
-    static var resolvedAppGroupID: String {
+    private static var legacyAppGroupID: String {
         let bundleID = Bundle.main.bundleIdentifier ?? "com.controle.gastos"
         let baseBundleID = bundleID.hasSuffix(".widget")
             ? String(bundleID.dropLast(".widget".count))
             : bundleID
-        let dynamicGroup = "group.\(baseBundleID)"
-
-        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: dynamicGroup) != nil {
-            return dynamicGroup
-        }
-        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.com.controle.gastos") != nil {
-            return "group.com.controle.gastos"
-        }
-        return dynamicGroup
+        return "group.\(baseBundleID)"
     }
+
+    private static var dynamicAppGroupID: String {
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.controle.gastos"
+        let normalized = bundleID.replacingOccurrences(of: ".widget.", with: ".")
+        let appBundle = normalized.hasSuffix(".widget") ? String(normalized.dropLast(7)) : normalized
+        return "group.\(appBundle)"
+    }
+
+    static var sharedAppGroupID: String? {
+        // Only use a suite backed by an authorized container. Sideloading may remove
+        // App Groups from the installed app and extension's signing entitlements.
+        let original = "group.com.controle.gastos"
+        let configured = (Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? [])
+            .filter { $0 == original || $0.hasPrefix(original + ".") }
+        let candidates = configured + [original, dynamicAppGroupID]
+        return candidates.first {
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
+        }
+    }
+
+    static var resolvedAppGroupID: String {
+        sharedAppGroupID ?? legacyAppGroupID
+    }
+
+    static var hasSharedContainer: Bool { sharedAppGroupID != nil }
+
+    static var hasSharedBudgetSnapshot: Bool {
+        guard let group = sharedAppGroupID,
+              let suite = UserDefaults(suiteName: group) else { return false }
+        return suite.object(forKey: limitKey) != nil || suite.data(forKey: expensesKey) != nil
+    }
+
+    var hasWidgetSharing: Bool { Self.hasSharedContainer }
 
     @Published var limit: Double {
         didSet {
-            defaults.set(limit, forKey: limitKey)
+            defaults.set(limit, forKey: Self.limitKey)
             reloadWidgets()
         }
     }
@@ -120,7 +225,7 @@ final class BudgetStore: ObservableObject {
     @Published var expenses: [Expense] {
         didSet {
             if let data = try? JSONEncoder().encode(expenses) {
-                defaults.set(data, forKey: expensesKey)
+                defaults.set(data, forKey: Self.expensesKey)
             }
             reloadWidgets()
         }
@@ -129,35 +234,93 @@ final class BudgetStore: ObservableObject {
     @Published var categories: [CategoryItem] {
         didSet {
             if let data = try? JSONEncoder().encode(categories) {
-                defaults.set(data, forKey: categoriesKey)
+                defaults.set(data, forKey: Self.categoriesKey)
             }
         }
     }
 
-    init() {
-        self.defaults = UserDefaults(suiteName: Self.resolvedAppGroupID) ?? .standard
-        let savedLimit = defaults.double(forKey: limitKey)
-        self.limit = savedLimit > 0 ? savedLimit : 2000.0
-
-        if let data = defaults.data(forKey: expensesKey),
-           let decoded = try? JSONDecoder().decode([Expense].self, from: data) {
-            self.expenses = decoded
-        } else {
-            self.expenses = []
-        }
-
-        if let data = defaults.data(forKey: categoriesKey),
-           let decoded = try? JSONDecoder().decode([CategoryItem].self, from: data),
-           !decoded.isEmpty {
-            self.categories = decoded
-        } else {
-            self.categories = CategoryItem.defaults
+    @Published var recurringExpenses: [RecurringExpense] {
+        didSet {
+            if let data = try? JSONEncoder().encode(recurringExpenses) {
+                defaults.set(data, forKey: Self.recurringKey)
+            }
         }
     }
 
+    @Published var categoryLimits: [String: Double] {
+        didSet {
+            if let data = try? JSONEncoder().encode(categoryLimits) {
+                defaults.set(data, forKey: Self.categoryLimitsKey)
+            }
+        }
+    }
+
+    init(defaultsOverride: UserDefaults? = nil, legacyOverrides: [UserDefaults]? = nil, now: Date = Date()) {
+        let extensionProcess = Bundle.main.bundleURL.pathExtension == "appex"
+        self.isWidget = extensionProcess
+        self.isTesting = defaultsOverride != nil
+        let groupID = Self.sharedAppGroupID
+        let destination = defaultsOverride ?? groupID.flatMap { UserDefaults(suiteName: $0) } ?? UserDefaults.standard
+        self.defaults = destination
+
+        // Read legacy storage only inside the host app, and only fill missing keys.
+        // Existing values in the destination always take precedence.
+        if !extensionProcess && !destination.bool(forKey: Self.migratedKey) {
+            var legacy = legacyOverrides ?? []
+            if legacyOverrides == nil && defaultsOverride == nil {
+                if let oldSuite = UserDefaults(suiteName: Self.resolvedAppGroupID) { legacy.append(oldSuite) }
+                if Self.resolvedAppGroupID != Self.legacyAppGroupID,
+                   let oldSuite = UserDefaults(suiteName: Self.legacyAppGroupID) { legacy.append(oldSuite) }
+                if Self.resolvedAppGroupID != Self.dynamicAppGroupID,
+                   let oldSuite = UserDefaults(suiteName: Self.dynamicAppGroupID) { legacy.append(oldSuite) }
+                legacy.append(.standard)
+            }
+            for key in [Self.limitKey, Self.expensesKey, Self.categoriesKey, Self.recurringKey, Self.categoryLimitsKey] {
+                if destination.object(forKey: key) == nil,
+                   let oldValue = legacy.lazy.compactMap({ $0.object(forKey: key) }).first {
+                    destination.set(oldValue, forKey: key)
+                }
+            }
+            destination.set(true, forKey: Self.migratedKey)
+        }
+
+        let savedLimit = destination.double(forKey: Self.limitKey)
+        self.limit = savedLimit.isFinite && savedLimit > 0 ? savedLimit : 2000.0
+
+        func decode<T: Decodable>(_ type: T.Type, key: String, fallback: T) -> T {
+            guard let data = destination.data(forKey: key),
+                  let decoded = try? JSONDecoder().decode(type, from: data) else { return fallback }
+            return decoded
+        }
+        self.expenses = decode([Expense].self, key: Self.expensesKey, fallback: [])
+        let existingCategories = decode([CategoryItem].self, key: Self.categoriesKey, fallback: [])
+        self.categories = existingCategories.isEmpty ? CategoryItem.defaults : existingCategories
+        self.recurringExpenses = decode([RecurringExpense].self, key: Self.recurringKey, fallback: [])
+        self.categoryLimits = decode([String: Double].self, key: Self.categoryLimitsKey, fallback: [:])
+
+        if !extensionProcess {
+            // Persist explicit initial keys so a widget does not confuse a valid
+            // new budget with an unavailable/uninitialized shared store.
+            if destination.object(forKey: Self.limitKey) == nil {
+                destination.set(limit, forKey: Self.limitKey)
+            }
+            if destination.object(forKey: Self.expensesKey) == nil,
+               let data = try? JSONEncoder().encode(expenses) {
+                destination.set(data, forKey: Self.expensesKey)
+            }
+            if destination.object(forKey: Self.categoriesKey) == nil,
+               let data = try? JSONEncoder().encode(categories) {
+                destination.set(data, forKey: Self.categoriesKey)
+            }
+            materializeRecurringExpenses(now: now)
+        }
+    }
+
+    func refreshWidget() { reloadWidgets() }
+
     private func reloadWidgets() {
+        guard !isWidget, !isTesting, !batchUpdating, Self.hasSharedContainer else { return }
         WidgetCenter.shared.reloadTimelines(ofKind: "GastosWidget")
-        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func color(for categoryName: String) -> Color {
@@ -181,7 +344,8 @@ final class BudgetStore: ObservableObject {
     func updateCategory(id: UUID, newName: String, newColorHex: String) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
-              let idx = categories.firstIndex(where: { $0.id == id }) else {
+              let idx = categories.firstIndex(where: { $0.id == id }),
+              !categories.contains(where: { $0.id != id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             return
         }
         let oldName = categories[idx].name
@@ -189,15 +353,23 @@ final class BudgetStore: ObservableObject {
         categories[idx].colorHex = newColorHex
 
         if oldName != trimmed {
-            for i in expenses.indices where expenses[i].category == oldName {
-                expenses[i].category = trimmed
+            var updated = expenses
+            for i in updated.indices where updated[i].category == oldName {
+                updated[i].category = trimmed
             }
+            expenses = updated
+            var rules = recurringExpenses
+            for i in rules.indices where rules[i].category == oldName { rules[i].category = trimmed }
+            recurringExpenses = rules
+            if let oldLimit = categoryLimits.removeValue(forKey: oldName) { categoryLimits[trimmed] = oldLimit }
         }
     }
 
     func deleteCategory(id: UUID) {
         guard categories.count > 1 else { return }
+        guard let target = categories.first(where: { $0.id == id }) else { return }
         categories.removeAll { $0.id == id }
+        categoryLimits.removeValue(forKey: target.name)
     }
 
     // MARK: - Lançamentos
@@ -234,7 +406,9 @@ final class BudgetStore: ObservableObject {
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let baseTitle = cleanTitle.isEmpty ? category : cleanTitle
         let count = max(1, installments)
+        guard totalAmount.isFinite, totalAmount > 0 else { return }
         let partAmount = totalAmount / Double(count)
+        var pending = [Expense]()
         let groupID: UUID? = count > 1 ? UUID() : nil
         let cal = Calendar.current
 
@@ -248,8 +422,9 @@ final class BudgetStore: ObservableObject {
                 category: category,
                 installmentGroupID: groupID
             )
-            expenses.insert(item, at: 0)
+            pending.insert(item, at: 0)
         }
+        expenses.insert(contentsOf: pending, at: 0)
     }
 
     func updateExpense(
@@ -261,10 +436,13 @@ final class BudgetStore: ObservableObject {
     ) {
         guard let idx = expenses.firstIndex(where: { $0.id == id }) else { return }
         let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        expenses[idx].title = cleanTitle.isEmpty ? category : cleanTitle
-        expenses[idx].amount = amount
-        expenses[idx].date = date
-        expenses[idx].category = category
+        guard amount.isFinite, amount > 0 else { return }
+        var updated = expenses
+        updated[idx].title = cleanTitle.isEmpty ? category : cleanTitle
+        updated[idx].amount = amount
+        updated[idx].date = date
+        updated[idx].category = category
+        expenses = updated
     }
 
     func deleteExpense(id: UUID) {
@@ -303,6 +481,179 @@ final class BudgetStore: ObservableObject {
               total > 1 else { return nil }
         let base = title[..<openParen].trimmingCharacters(in: .whitespaces)
         return (base, idx, total)
+    }
+
+    // MARK: - Despesas recorrentes e previsão
+
+    func addRecurringExpense(title: String, amount: Double, category: String, firstDate: Date, now: Date = Date()) {
+        guard amount.isFinite, amount > 0 else { return }
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        recurringExpenses.append(RecurringExpense(title: clean.isEmpty ? category : clean, amount: amount, category: category, firstDate: firstDate))
+        materializeRecurringExpenses(now: now)
+    }
+
+    func updateRecurringExpense(id: UUID, title: String, amount: Double, category: String) {
+        guard amount.isFinite, amount > 0,
+              let index = recurringExpenses.firstIndex(where: { $0.id == id }) else { return }
+        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var rules = recurringExpenses
+        rules[index].title = clean.isEmpty ? category : clean
+        rules[index].amount = amount
+        rules[index].category = category
+        recurringExpenses = rules
+    }
+
+    func removeRecurringExpense(id: UUID) {
+        // Keep historical occurrences already posted. Only stop future generation.
+        recurringExpenses.removeAll { $0.id == id }
+    }
+
+    func materializeRecurringExpenses(now: Date = Date()) {
+        guard !isWidget, let end = Calendar.current.dateInterval(of: .month, for: now)?.end else { return }
+        var updatedRules = recurringExpenses
+        var updatedExpenses = expenses
+        var changed = false
+        for i in updatedRules.indices {
+            var rule = updatedRules[i]
+            var iterations = 0
+            while rule.nextDate < end && iterations < 1200 {
+                let date = rule.nextDate
+                guard let next = RecurringExpense.nextOccurrence(after: date, day: rule.dayOfMonth),
+                      next > date else { break }
+                // A posted occurrence is unique per rule and calendar month.
+                if !updatedExpenses.contains(where: {
+                    $0.recurringRuleID == rule.id && Calendar.current.isDate($0.date, equalTo: date, toGranularity: .month)
+                }) {
+                    updatedExpenses.append(Expense(title: rule.title, amount: rule.amount, date: date,
+                                                  category: rule.category, recurringRuleID: rule.id))
+                }
+                rule.nextDate = next
+                iterations += 1
+                changed = true
+            }
+            updatedRules[i] = rule
+        }
+        if changed {
+            batchUpdating = true
+            expenses = updatedExpenses
+            recurringExpenses = updatedRules
+            batchUpdating = false
+            reloadWidgets()
+        }
+    }
+
+    func forecast(for month: Date) -> MonthlyForecast {
+        let items = expenses(for: month)
+        let installmentTotal = items.filter { $0.recurringRuleID == nil && ($0.installmentGroupID != nil || parseInstallmentTitle($0.title) != nil) }
+            .reduce(0.0) { $0 + $1.amount }
+        let postedRecurring = items.filter { $0.recurringRuleID != nil }
+            .reduce(0.0) { $0 + $1.amount }
+        let other = items.filter { $0.recurringRuleID == nil && $0.installmentGroupID == nil && parseInstallmentTitle($0.title) == nil }
+            .reduce(0.0) { $0 + $1.amount }
+        let cal = Calendar.current
+        let monthInterval = cal.dateInterval(of: .month, for: month)
+        let projected = recurringExpenses.filter { rule in
+            guard let interval = monthInterval, rule.nextDate < interval.end else { return false }
+            return !items.contains { $0.recurringRuleID == rule.id }
+        }.reduce(0.0) { $0 + $1.amount }
+        return MonthlyForecast(month: monthInterval?.start ?? month, installments: installmentTotal,
+                               recurring: postedRecurring + projected, other: other, limit: limit)
+    }
+
+    func upcomingForecast(from date: Date = Date(), count: Int = 6) -> [MonthlyForecast] {
+        let cal = Calendar.current
+        guard let base = cal.dateInterval(of: .month, for: date)?.start else { return [] }
+        return (1...max(1, count)).compactMap {
+            cal.date(byAdding: .month, value: $0, to: base).map { forecast(for: $0) }
+        }
+    }
+
+    // MARK: - Limites por categoria
+
+    func setCategoryLimit(_ amount: Double?, for name: String) {
+        if let amount = amount, amount.isFinite, amount > 0 { categoryLimits[name] = amount }
+        else { categoryLimits.removeValue(forKey: name) }
+    }
+
+    func categoryBudgetStatuses(for month: Date) -> [CategoryBudgetStatus] {
+        let totals = Dictionary(grouping: expenses(for: month), by: { $0.category })
+        return categoryLimits.compactMap { name, limit in
+            guard limit.isFinite, limit > 0 else { return nil }
+            let total = (totals[name] ?? []).reduce(0.0) { $0 + $1.amount }
+            return CategoryBudgetStatus(name: name, spent: total, limit: limit)
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    // MARK: - Backup e exportação
+
+    func makeBackup() -> BudgetBackup {
+        BudgetBackup(version: 1, createdAt: Date(), limit: limit, expenses: expenses,
+                     categories: categories, recurringExpenses: recurringExpenses, categoryLimits: categoryLimits)
+    }
+
+    func backupData() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(makeBackup())
+    }
+
+    static func decodeBackup(_ data: Data) throws -> BudgetBackup {
+        let backup = try JSONDecoder().decode(BudgetBackup.self, from: data)
+        try validateBackup(backup)
+        return backup
+    }
+
+    static func validateBackup(_ backup: BudgetBackup) throws {
+        guard backup.version == 1 else { throw BudgetImportError.unsupportedVersion }
+        guard backup.limit.isFinite && backup.limit > 0,
+              !backup.categories.isEmpty,
+              Set(backup.categories.map { $0.id }).count == backup.categories.count,
+              Set(backup.categories.map { $0.name.lowercased() }).count == backup.categories.count,
+              backup.categories.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              Set(backup.expenses.map { $0.id }).count == backup.expenses.count,
+              backup.expenses.allSatisfy({ $0.amount.isFinite && $0.amount > 0 && $0.date.timeIntervalSinceReferenceDate.isFinite }),
+              Set(backup.recurringExpenses.map { $0.id }).count == backup.recurringExpenses.count,
+              backup.recurringExpenses.allSatisfy({
+                  $0.amount.isFinite && $0.amount > 0 && (1...31).contains($0.dayOfMonth) &&
+                  $0.nextDate.timeIntervalSinceReferenceDate.isFinite
+              }),
+              backup.categoryLimits.values.allSatisfy({ $0.isFinite && $0 > 0 }) else {
+            throw BudgetImportError.invalidData
+        }
+    }
+
+    func restoreBackup(_ backup: BudgetBackup, now: Date = Date()) throws {
+        try Self.validateBackup(backup)
+        batchUpdating = true
+        limit = backup.limit
+        categories = backup.categories
+        expenses = backup.expenses
+        recurringExpenses = backup.recurringExpenses
+        categoryLimits = backup.categoryLimits
+        batchUpdating = false
+        materializeRecurringExpenses(now: now)
+        reloadWidgets()
+    }
+
+    static func escapeCSV(_ text: String) -> String {
+        // Brazilian spreadsheets use semicolon separators. Escape quotes, line
+        // breaks and formulas from arbitrary merchant/category text.
+        let first = text.trimmingCharacters(in: .whitespacesAndNewlines).first
+        let safe = first.map { "=+-@".contains($0) } == true ? "'" + text : text
+        return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+    }
+
+    func csvData() -> Data {
+        var lines = ["Data;Descrição;Categoria;Valor (R$);Tipo"]
+        for expense in expenses.sorted(by: { $0.date > $1.date }) {
+            let value = String(format: "%.2f", expense.amount).replacingOccurrences(of: ".", with: ",")
+            let type = expense.recurringRuleID != nil ? "Recorrente" :
+                (expense.installmentGroupID != nil || parseInstallmentTitle(expense.title) != nil ? "Parcelado" : "À vista")
+            lines.append([Self.escapeCSV(Self.formatDateShort(expense.date)),
+                          Self.escapeCSV(expense.title), Self.escapeCSV(expense.category), value,
+                          Self.escapeCSV(type)].joined(separator: ";"))
+        }
+        return Data(("\u{FEFF}" + lines.joined(separator: "\r\n") + "\r\n").utf8)
     }
 
     // MARK: - Formatação

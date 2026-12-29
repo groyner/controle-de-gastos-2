@@ -222,33 +222,22 @@ private struct DailyHistoryView: View {
 // MARK: - Planning and data tools
 
 struct BudgetToolsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var store: BudgetStore
     let month: Date
 
     init(month: Date) { self.month = month }
 
     var body: some View {
-        NavigationStack {
-            TabView {
-                ForecastView()
-                    .tabItem { Label("Previsão", systemImage: "calendar.badge.clock") }
-                RecurringExpensesView()
-                    .tabItem { Label("Recorrentes", systemImage: "repeat") }
-                CategoryLimitsView(month: month)
-                    .tabItem { Label("Limites", systemImage: "gauge.with.dots.needle.67percent") }
-                BudgetBackupView()
-                    .tabItem { Label("Backup", systemImage: "externaldrive") }
-            }
-            .tint(insightsAccent)
-            .navigationTitle("Planejamento")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Concluir") { dismiss() }
-                }
-            }
+        TabView {
+            ForecastView()
+                .tabItem { Label("Previsão", systemImage: "calendar.badge.clock") }
+            RecurringExpensesView()
+                .tabItem { Label("Recorrentes", systemImage: "repeat") }
+            CategoryLimitsView(month: month)
+                .tabItem { Label("Limites", systemImage: "gauge.with.dots.needle.67percent") }
+            BudgetBackupView()
+                .tabItem { Label("Backup", systemImage: "externaldrive") }
         }
+        .tint(insightsAccent)
     }
 }
 

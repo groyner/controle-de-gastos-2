@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var selectedCategoryName: String = "Alimentação"
     @State private var selectedDate: Date = Date()
     @State private var installments: Int = 1
+    @AppStorage("home_expense_form_expanded_v1") private var isExpenseFormExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var confirmingDeleteID: UUID? = nil
     @State private var editingExpense: Expense? = nil
@@ -87,7 +89,16 @@ struct ContentView: View {
 
     private var limitProgress: Double {
         guard store.limit > 0 else { return 0 }
-        return monthTotal / store.limit
+        let progress = monthTotal / store.limit
+        return progress.isFinite ? max(0, progress) : 0
+    }
+
+    private var limitProgressColor: Color {
+        limitProgress >= 1.0 ? .red : (limitProgress >= 0.75 ? .yellow : .green)
+    }
+
+    private var limitPercentText: String {
+        String(format: "%.0f%%", limitProgress * 100)
     }
 
     var body: some View {
@@ -384,8 +395,8 @@ struct ContentView: View {
     }
 
     private var monthOverview: some View {
-        // Total do mês + pílula do limite
-        VStack(spacing: 6) {
+        // Total do mês + pílula e barra do limite
+        VStack(spacing: 8) {
             Text(BudgetStore.formatBRL(monthTotal))
                 .font(.system(size: 42, weight: .bold, design: .rounded))
                 .foregroundStyle(Color.white)
@@ -399,11 +410,8 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     Text("Limite: \(BudgetStore.formatBRL(store.limit))")
                     Text("•")
-                    Text("\(Int(round(limitProgress * 100)))%")
-                        .foregroundStyle(
-                            limitProgress >= 1.0 ? Color.red :
-                            limitProgress >= 0.75 ? Color.yellow : Color.green
-                        )
+                    Text(limitPercentText)
+                        .foregroundStyle(limitProgressColor)
                 }
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color.white.opacity(0.65))
@@ -413,8 +421,57 @@ struct ContentView: View {
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(borderColor, lineWidth: 1))
             }
+            if store.limit > 0 {
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.12))
+                        Capsule()
+                            .fill(limitProgressColor)
+                            .frame(width: geometry.size.width * CGFloat(min(limitProgress, 1)))
+                    }
+                }
+                .frame(height: 5)
+                .frame(maxWidth: 220)
+                .accessibilityHidden(true) // Percentual já anunciado no botão do limite.
+            }
         }
         .padding(.vertical, 6)
+    }
+
+    private var collapsibleExpenseForm: some View {
+        VStack(spacing: 12) {
+            Button {
+                if isExpenseFormExpanded { focusedField = false }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.20)) {
+                    isExpenseFormExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isExpenseFormExpanded ? "minus.circle.fill" : "plus.circle.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                    Text("Novo gasto")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(isExpenseFormExpanded ? "Recolher" : "Adicionar")
+                        .font(.caption.weight(.medium))
+                    Image(systemName: isExpenseFormExpanded ? "chevron.up" : "chevron.down")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(accentButton)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 48)
+                .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderColor, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isExpenseFormExpanded ? "Recolher formulário de novo gasto" : "Adicionar novo gasto")
+            .accessibilityValue(isExpenseFormExpanded ? "Expandido" : "Recolhido")
+
+            if isExpenseFormExpanded {
+                expenseForm
+                    .transition(.opacity)
+            }
+        }
     }
 
     private var expenseForm: some View {
@@ -701,7 +758,7 @@ struct ContentView: View {
             VStack(spacing: 18) {
                 monthNavigation
                 monthOverview
-                expenseForm
+                collapsibleExpenseForm
                 expenseList
             }
             .padding(.horizontal, 16)

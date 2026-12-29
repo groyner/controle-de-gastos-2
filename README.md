@@ -2,13 +2,13 @@
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.5.1** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.6** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
 | Área | O que você encontra |
 | --- | --- |
-| **Início** | Gastos e limite mensal, lançamentos por data, categorias personalizáveis e compras parceladas; editar ou excluir despesas. |
+| **Início** | Gastos, limite mensal com barra de progresso e formulário recolhível, lançamentos por data, categorias personalizáveis e compras parceladas; editar ou excluir despesas. |
 | **Resumo financeiro** | Histórico mensal e diário, gastos por categoria e gráficos com cores proporcionais às categorias. A opção Futuros permite consultar parcelas e compromissos dos próximos 6, 12 ou 24 meses. |
 | **Planejamento** | Previsão dos próximos 6 meses, limites por categoria, alertas e exportação/backup. |
 | **Recorrentes** | Cadastro, edição e encerramento de despesas fixas mensais, com lançamento automático sem duplicidade. |
@@ -23,6 +23,7 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Histórico de versões
 
+- **1.6:** formulário de novo gasto recolhível com preferência persistente e barra de progresso do limite mensal (verde, amarelo e vermelho); menu lateral preservado.
 - **1.5.1:** remove o aviso duplicado de compras pendentes da tela inicial, mantendo o contador superior.
 - **1.5:** separa compras pendentes e configuração do Apple Pay; adiciona Recorrentes ao menu lateral e recolhe as instruções e o diagnóstico.
 - **1.4:** gráficos com cores das categorias, atalhos Apple Pay e fila persistente para revisar compras depois.

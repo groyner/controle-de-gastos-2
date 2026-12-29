@@ -2,7 +2,7 @@
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.5.1** · [Compilações e downloads no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.5.1** · [Baixar IPAs em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
@@ -50,7 +50,7 @@ O workflow **Build IPA** no GitHub Actions usa XcodeGen e Xcode, realiza testes 
 - `ControleDeGastos-IPA`: IPA sem assinatura, compatível com o fluxo de sideload já utilizado.
 - `ControleDeGastos-IPA-AppGroups`: IPA com assinatura ad hoc de preparação e os entitlements de App Groups incorporados. **Não é uma assinatura de distribuição válida**: o instalador ainda precisa reassinar e provisionar o aplicativo e a extensão.
 
-Na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
+As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com os dois IPAs e os hashes SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
 
 Para atualizar pelo Sideloadly, use a mesma conta Apple e o mesmo bundle ID personalizado, se tiver utilizado um anteriormente. Não desinstale a versão atual antes de confirmar que os dados estão preservados. Abra o app atualizado e exporte um backup JSON antes de mudar de método de instalação.
 

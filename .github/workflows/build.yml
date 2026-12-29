@@ -62,7 +62,8 @@ jobs:
           codesign --force --sign - --entitlements Widget/GastosWidget.entitlements --generate-entitlement-der "$EXT"
           codesign --force --sign - --entitlements App/GastosApp.entitlements --generate-entitlement-der "$APP"
           for bundle in "$APP" "$EXT"; do
-            codesign -d --entitlements :- "$bundle" > entitlements-check.plist
+            codesign --display --entitlements - --xml "$bundle" > entitlements-check.plist
+            plutil -lint entitlements-check.plist
             /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' entitlements-check.plist | grep -Fx group.com.controle.gastos
           done
           (cd app-groups && zip -qry ../ControleDeGastos-AppGroups.ipa Payload)

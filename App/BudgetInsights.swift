@@ -430,8 +430,6 @@ struct BudgetToolsView: View {
         TabView {
             ForecastView()
                 .tabItem { Label("Previsão", systemImage: "calendar.badge.clock") }
-            RecurringExpensesView()
-                .tabItem { Label("Recorrentes", systemImage: "repeat") }
             CategoryLimitsView(month: month)
                 .tabItem { Label("Limites", systemImage: "gauge.with.dots.needle.67percent") }
             BudgetBackupView()
@@ -491,7 +489,7 @@ private struct ForecastView: View {
     }
 }
 
-private struct RecurringExpensesView: View {
+struct RecurringExpensesView: View {
     @EnvironmentObject private var store: BudgetStore
     @State private var showAdd = false
     @State private var pendingDelete: RecurringExpense?

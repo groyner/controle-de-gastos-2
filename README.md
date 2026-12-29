@@ -12,9 +12,15 @@ Aplicativo nativo (SwiftUI, iOS 17 ou superior) para acompanhar despesas e orça
 - Atalhos e registro de compras, categorias e edição de despesas já existentes.
 - Widget com valores reais quando o compartilhamento de dados está disponível; exibe um aviso quando a instalação não concede acesso em vez de mostrar zero incorretamente.
 
+## Versão 1.5
+
+- Compras pendentes em uma tela independente, com contador no menu lateral.
+- Configuração Apple Pay simplificada, com instruções e diagnóstico expansíveis.
+- Recorrentes diretamente no menu lateral; Planejamento mantém Previsão, Limites e Backup.
+
 ## Apple Pay / Carteira
 
-A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** funciona em segundo plano: coloca a compra na fila persistente sem abrir o app. Ao abrir o Controle de Gastos, toque em Compras pendentes ou no menu Apple Pay para revisar, categorizar, parcelar, salvar ou ignorar. O lançamento usa a data em que foi recebido, que pode ser ajustada. O backup de gastos inclui lançamentos já confirmados; revise as pendências antes de mudar o instalador.
+A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** funciona em segundo plano: coloca a compra na fila persistente sem abrir o app. Ao abrir o Controle de Gastos, toque em **Compras pendentes** no menu lateral ou no indicador de pendências para revisar, categorizar, parcelar, salvar ou ignorar. O lançamento usa a data em que foi recebido, que pode ser ajustada. O backup de gastos inclui lançamentos já confirmados; revise as pendências antes de mudar o instalador.
 
 1. No menu lateral do Controle de Gastos, abra **Apple Pay** e teste a janela local. O teste local não cadastra gastos.
 2. A tela Apple Pay possui o botão oficial para abrir os atalhos do aplicativo. Execute **Testar Apple Pay**, um atalho pronto que não salva dados. A ação **Registrar Gasto** também é fornecida automaticamente pelo app. A automação pessoal precisa ser configurada pelo usuário uma única vez.

@@ -44,6 +44,8 @@ struct ContentView: View {
         case home = "Início"
         case summary = "Resumo financeiro"
         case planning = "Planejamento"
+        case recurring = "Recorrentes"
+        case pendingPurchases = "Compras pendentes"
         case applePay = "Apple Pay"
 
         var icon: String {
@@ -51,6 +53,8 @@ struct ContentView: View {
             case .home: return "house"
             case .summary: return "chart.bar.xaxis"
             case .planning: return "calendar.badge.clock"
+            case .recurring: return "repeat"
+            case .pendingPurchases: return "tray.fill"
             case .applePay: return "creditcard.fill"
             }
         }
@@ -59,7 +63,9 @@ struct ContentView: View {
             switch self {
             case .home: return "Adicionar e consultar lançamentos"
             case .summary: return "Histórico diário, mensal e categorias"
-            case .planning: return "Previsão, despesas fixas, limites e backup"
+            case .planning: return "Previsão, limites e backup"
+            case .recurring: return "Gerenciar despesas mensais fixas"
+            case .pendingPurchases: return "Revisar compras antes de registrar"
             case .applePay: return "Configurar e testar a integração"
             }
         }
@@ -97,6 +103,11 @@ struct ContentView: View {
                     summaryPage
                 case .planning:
                     planningPage
+                case .recurring:
+                    RecurringExpensesView()
+                        .tint(accentButton)
+                case .pendingPurchases:
+                    PendingPurchasesView()
                 case .applePay:
                     ApplePaySetupView()
                 }
@@ -162,7 +173,7 @@ struct ContentView: View {
             ) { savedDate in
                 if !pending.isTest { intentRouter.remove(id: pending.id) }
                 selectedMonth = savedDate
-                page = intentRouter.queuedExpenses.isEmpty ? .home : .applePay
+                page = .pendingPurchases
                 showMenu = false
             }
             .environmentObject(store)
@@ -210,10 +221,10 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
 
-            if !intentRouter.queuedExpenses.isEmpty {
+            if page != .pendingPurchases && !intentRouter.queuedExpenses.isEmpty {
                 Button {
                     focusedField = false
-                    page = .applePay
+                    page = .pendingPurchases
                 } label: {
                     Image(systemName: "tray.fill")
                         .font(.system(size: 19, weight: .semibold))
@@ -286,6 +297,15 @@ struct ContentView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 0)
+                            if destination == .pendingPurchases && !intentRouter.queuedExpenses.isEmpty {
+                                Text("\(intentRouter.queuedExpenses.count)")
+                                    .font(.caption.bold())
+                                    .foregroundStyle(bgColor)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(accentButton, in: Capsule())
+                                    .accessibilityLabel("\(intentRouter.queuedExpenses.count) pendentes")
+                            }
                             if page == destination {
                                 Image(systemName: "checkmark")
                                     .font(.caption.bold())
@@ -683,7 +703,7 @@ struct ContentView: View {
                 if !intentRouter.queuedExpenses.isEmpty {
                     Button {
                         focusedField = false
-                        page = .applePay
+                        page = .pendingPurchases
                     } label: {
                         HStack(spacing: 10) {
                             Image(systemName: "creditcard.fill")
@@ -788,23 +808,21 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Configuração e diagnóstico Apple Pay
+// MARK: - Compras pendentes
 
-private struct ApplePaySetupView: View {
+private struct PendingPurchasesView: View {
     @ObservedObject private var router = PendingIntentRouter.shared
     private let accent = Color(red: 165/255, green: 180/255, blue: 252/255)
 
     var body: some View {
         List {
             Section {
-                Label("Integração com a Carteira", systemImage: "creditcard.fill")
-                    .font(.title3.bold())
-                Text("O iOS não permite ler notificações de outros apps. A automação de Transação do Atalhos guarda as compras na fila abaixo, sem abrir o aplicativo durante o pagamento. Revise quando quiser.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            Section("Compras para revisar") {
                 if router.queuedExpenses.isEmpty {
-                    Text("Nenhuma compra pendente.").foregroundStyle(.secondary)
+                    ContentUnavailableView(
+                        "Nenhuma compra pendente",
+                        systemImage: "tray",
+                        description: Text("Novas compras recebidas pelo Atalhos aparecerão aqui.")
+                    )
                 } else {
                     ForEach(router.queuedExpenses) { expense in
                         Button {
@@ -824,50 +842,80 @@ private struct ApplePaySetupView: View {
                             }
                         }
                     }
-                    Text("Reveja, categorize e salve na data da compra, ou ignore. Fechar a confirmação sem salvar mantém a pendência.")
-                        .font(.footnote).foregroundStyle(.secondary)
+
+                }
+            } header: {
+                if !router.queuedExpenses.isEmpty {
+                    Text(router.queuedExpenses.count == 1 ? "1 compra para revisar" : "\(router.queuedExpenses.count) compras para revisar")
+                }
+            } footer: {
+                if !router.queuedExpenses.isEmpty {
+                    Text("Toque em uma compra para categorizar, salvar ou ignorar. Fechar sem salvar mantém a pendência.")
                 }
             }
-            Section("1. Testar o aplicativo") {
+        }
+        .listStyle(.insetGrouped)
+        .tint(accent)
+        .onAppear { router.refreshInbox() }
+    }
+}
+
+// MARK: - Configuração e diagnóstico Apple Pay
+
+private struct ApplePaySetupView: View {
+    @ObservedObject private var router = PendingIntentRouter.shared
+    private let accent = Color(red: 165/255, green: 180/255, blue: 252/255)
+
+    var body: some View {
+        List {
+            Section {
+                Label("Integração com a Carteira", systemImage: "creditcard.fill")
+                    .font(.title3.bold())
+                Text("Receba compras pelo Atalhos e revise depois em Compras pendentes. O app não lê notificações nem o histórico da Carteira.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Section("Configuração") {
+                ShortcutsLink()
+                Link(destination: URL(string: "shortcuts://")!) {
+                    Label("Criar automação no Atalhos", systemImage: "arrow.up.forward.app")
+                }
+                DisclosureGroup("Como configurar a automação") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("1. Abra Atalhos → Automação → + → Transação. Selecione os cartões desejados e Executar Imediatamente.")
+                        Text("2. Crie uma automação em branco e adicione a ação Registrar Gasto.")
+                        Text("3. No campo Valor, selecione a variável Entrada do Atalho/Transação e escolha Valor, se disponível. Em Estabelecimento, selecione o nome do comerciante, se disponível.")
+                        Text("4. Após uma compra por aproximação, confira Compras pendentes no menu lateral.")
+                        Text("É preciso configurar a automação uma única vez no Atalhos. Os dados disponíveis variam conforme o iOS e o cartão.")
+                            .foregroundStyle(.secondary)
+                        Link("Documentação oficial da Apple", destination: URL(string: "https://support.apple.com/pt-br/guide/shortcuts/apd65c67538a/ios")!)
+                    }
+                    .font(.subheadline)
+                    .padding(.vertical, 6)
+                }
+            }
+            Section("Testes") {
                 Button {
                     router.trigger(rawAmount: "12,34", rawDescription: "Teste local (não salvar)", source: "Teste local", isTest: true)
                 } label: {
                     Label("Abrir confirmação de teste", systemImage: "checkmark.circle")
                 }
-                Text("A tela deverá abrir com R$ 12,34. O teste não pode ser salvo; toque em Fechar teste.")
+                Text("O teste local e o atalho Testar Apple Pay simulam R$ 12,34 sem cadastrar despesas.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("2. Testar no app Atalhos") {
-                Text("Os atalhos Registrar Gasto e Testar Apple Pay já foram incluídos no app. Abra o botão abaixo e execute Testar Apple Pay. A janela de teste deverá abrir sem permitir salvar.")
-                    .font(.subheadline)
-                ShortcutsLink()
-                Text("A criação de uma automação pessoal de pagamento precisa ser feita no Atalhos uma única vez. O iOS não permite que outro app a crie ou ative em seu nome.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("3. Automatizar pagamentos") {
-                Link(destination: URL(string: "shortcuts://")!) {
-                    Label("Abrir Atalhos para criar automação", systemImage: "arrow.up.forward.app")
-                }
-                Text("No app Atalhos, abra Automação, toque em + e escolha Transação. Selecione os cartões da Carteira e Executar Imediatamente. Crie uma automação em branco e adicione Registrar Gasto.")
-                    .font(.subheadline)
-                Text("No campo Valor, selecione a variável Entrada do Atalho/Transação e escolha o dado Valor se o iOS oferecer. No campo Estabelecimento, selecione o nome do comerciante, se disponível. Os nomes podem variar conforme a versão do iOS.")
-                    .font(.subheadline)
-                Text("Teste em uma compra por aproximação. Ela deverá aparecer em Compras para revisar na próxima vez que abrir o aplicativo. Nem toda compra online ou notificação bancária aciona a automação; os dados disponíveis dependem do iOS e do cartão.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                Link("Documentação oficial da Apple", destination: URL(string: "https://support.apple.com/pt-br/guide/shortcuts/apd65c67538a/ios")!)
-            }
-            Section("Diagnóstico nesta sessão") {
-                if let date = router.lastReceivedAt, let source = router.lastSource {
-                    Label("Recebido: \(source)", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Text(date.formatted(date: .abbreviated, time: .shortened))
+            Section {
+                DisclosureGroup("Diagnóstico nesta sessão") {
+                    if let date = router.lastReceivedAt, let source = router.lastSource {
+                        Label("Recebido: \(source)", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Label("Nenhum evento recebido nesta sessão", systemImage: "info.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("Se o teste local funcionar, mas o atalho não, confira a automação e os campos enviados.")
                         .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Label("Nenhum evento recebido nesta sessão", systemImage: "info.circle")
-                        .foregroundStyle(.secondary)
                 }
-                Text("Se o teste local funcionar, mas o atalho não, confira a configuração da automação e os campos enviados.")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .listStyle(.insetGrouped)

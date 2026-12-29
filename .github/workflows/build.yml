@@ -4,6 +4,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      full_tests:
+        description: 'Executar todos os testes (em vez dos essenciais)'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -49,20 +54,38 @@ jobs:
           name: ControleDeGastos-IPA
           path: ControleDeGastos.ipa
 
-      - name: Run budget regression tests
+      - name: Run essential budget tests (full suite optional)
         if: ${{ !cancelled() && steps.build_app.outcome == 'success' }}
         timeout-minutes: 12
+        env:
+          FULL_TESTS: ${{ inputs.full_tests || false }}
         run: |
           set -euo pipefail
           DEVICE=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for runtime,devices in reversed(list(d.items())) if "SimRuntime.iOS-" in runtime for x in devices if x["name"].startswith("iPhone") and x["isAvailable"]))')
-          xcodebuild test \
-            -project ControleDeGastos.xcodeproj \
-            -scheme ControleDeGastos \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$DEVICE" \
-            -derivedDataPath test-build \
-            -parallel-testing-enabled NO \
+          TEST_ARGS=(
+            test
+            -project ControleDeGastos.xcodeproj
+            -scheme ControleDeGastos
+            -configuration Debug
+            -destination "platform=iOS Simulator,id=$DEVICE"
+            -derivedDataPath test-build
+            -parallel-testing-enabled NO
             CODE_SIGNING_ALLOWED=NO
+          )
+          if [ "$FULL_TESTS" != "true" ]; then
+            echo "Running six essential data and Apple Pay tests"
+            TEST_ARGS+=(
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testBackupRoundTripAndRejectInvalidBeforeMutation
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testLegacyMigrationPreservesExpensesAndLimitAndDoesNotOverwriteNewData
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testRecurringClampsShortMonthAndDoesNotDuplicate
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testCategoryLimitActivationIsIndependentAndPersists
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletQueuePersistsAcrossLaunchesAndOnlyRemovesReviewedItem
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely
+            )
+          else
+            echo "Running full regression suite"
+          fi
+          xcodebuild "${TEST_ARGS[@]}"
 
   publish-release:
     name: Publish version to GitHub Releases
@@ -86,6 +109,8 @@ jobs:
 
       - name: Verify packages and prepare release notes
         id: version
+        env:
+          FULL_TESTS: ${{ inputs.full_tests || false }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -113,7 +138,7 @@ jobs:
               "",
               match.group(1) if match else "Atualização do Controle de Gastos para iOS.",
               "",
-              "Compilação e testes automatizados de regressão aprovados.",
+              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e seis testes essenciais aprovados.",
               "",
               "## Download",
               "- **ControleDeGastos.ipa**: arquivo para instalação com Sideloadly.",

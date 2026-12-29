@@ -46,7 +46,9 @@ Se a ação não aparecer em Atalhos, abra o aplicativo instalado pelo menos uma
 
 ## Compilação e instalação
 
-O workflow **Build IPA** usa XcodeGen e Xcode, realiza testes automatizados de regressão e gera um único artefato, `ControleDeGastos-IPA`, com o arquivo `ControleDeGastos.ipa` sem assinatura. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
+O workflow **Build IPA** usa XcodeGen e Xcode e gera um único artefato, `ControleDeGastos-IPA`, com o arquivo `ControleDeGastos.ipa` sem assinatura. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
+
+Por padrão, as compilações executam seis testes essenciais (backup, migração, recorrentes, limites e compras pendentes). A suíte completa continua disponível manualmente: em Actions → Build IPA → Run workflow, marque `full_tests`.
 
 As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com o IPA e seu hash SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
 

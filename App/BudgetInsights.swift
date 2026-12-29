@@ -27,10 +27,59 @@ private func statusColor(_ threshold: Int) -> Color {
 
 // MARK: - Dashboard shown on the main screen
 
+/// An explicit stacked segment; its height is the category's expense total.
+struct CategoryChartSegment: Identifiable {
+    let category: String
+    let amount: Double
+    let lower: Double
+    let upper: Double
+    var id: String { category }
+
+    static func grouped(_ values: [(category: String, amount: Double)]) -> [CategoryChartSegment] {
+        var totals: [String: Double] = [:]
+        for value in values where value.amount.isFinite && value.amount > 0 {
+            totals[value.category, default: 0] += value.amount
+        }
+        var base = 0.0
+        return totals.keys.sorted().compactMap { category in
+            guard let amount = totals[category], amount.isFinite else { return nil }
+            let end = base + amount
+            guard end.isFinite else { return nil }
+            let segment = CategoryChartSegment(category: category, amount: amount, lower: base, upper: end)
+            base = end
+            return segment
+        }
+    }
+}
+
+private struct CategoryChartLegend: View {
+    @EnvironmentObject private var store: BudgetStore
+    let categories: [String]
+
+    var body: some View {
+        if !categories.isEmpty {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10, alignment: .leading)],
+                      alignment: .leading, spacing: 6) {
+                ForEach(categories, id: \.self) { category in
+                    HStack(spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(store.color(for: category))
+                            .frame(width: 10, height: 10)
+                        Text(category)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
 private struct MonthChartPoint: Identifiable {
     let month: Date
     let label: String
-    let total: Double
+    let segments: [CategoryChartSegment]
     var id: Date { month }
 }
 
@@ -55,7 +104,8 @@ struct BudgetDashboardCard: View {
         formatter.dateFormat = "MMM"
         return (-5...0).compactMap { offset in
             guard let date = calendar.date(byAdding: .month, value: offset, to: base) else { return nil }
-            return MonthChartPoint(month: date, label: formatter.string(from: date), total: store.totalSpent(for: date))
+            let segments = CategoryChartSegment.grouped(store.expenses(for: date).map { ($0.category, $0.amount) })
+            return MonthChartPoint(month: date, label: formatter.string(from: date), segments: segments)
         }
     }
 
@@ -106,14 +156,27 @@ struct BudgetDashboardCard: View {
             .pickerStyle(.segmented)
 
             if period == .monthly {
-                Chart(points) { point in
-                    BarMark(x: .value("Mês", point.label), y: .value("Gastos", point.total))
-                        .foregroundStyle(Calendar.current.isDate(point.month, equalTo: month, toGranularity: .month) ? insightsAccent : insightsAccent.opacity(0.35))
-                        .cornerRadius(4)
+                let chartPoints = points
+                Chart(chartPoints) { point in
+                    if point.segments.isEmpty {
+                        BarMark(x: .value("Mês", point.label),
+                                yStart: .value("Início", 0.0), yEnd: .value("Fim", 0.0))
+                            .foregroundStyle(Color.clear)
+                    } else {
+                        ForEach(point.segments) { segment in
+                            BarMark(x: .value("Mês", point.label),
+                                    yStart: .value("Início", segment.lower),
+                                    yEnd: .value("Fim", segment.upper))
+                                .foregroundStyle(store.color(for: segment.category))
+                                .accessibilityLabel("\(BudgetStore.formatMonthTitle(point.month)), \(segment.category)")
+                                .accessibilityValue(brl(segment.amount))
+                        }
+                    }
                 }
                 .chartYAxis(.hidden)
                 .frame(height: 112)
-                .accessibilityLabel("Gastos dos últimos seis meses")
+                .accessibilityLabel("Gastos dos últimos seis meses por categoria")
+                CategoryChartLegend(categories: Array(Set(chartPoints.flatMap { $0.segments.map(\.category) })).sorted())
             } else if period == .daily {
                 DailyHistoryView(month: month)
                     .id(Calendar.current.dateInterval(of: .month, for: month)?.start ?? month)
@@ -159,11 +222,21 @@ private struct DailyHistoryView: View {
                     .lineLimit(1).minimumScaleFactor(0.65)
             }
             Chart(summaries) { summary in
-                BarMark(x: .value("Dia", summary.day), y: .value("Gastos", summary.total))
-                    .foregroundStyle(insightsAccent)
-                    .cornerRadius(2)
-                    .accessibilityLabel(BudgetStore.formatDateShort(summary.date))
-                    .accessibilityValue(brl(summary.total))
+                let segments = CategoryChartSegment.grouped(summary.expenses.map { ($0.category, $0.amount) })
+                if segments.isEmpty {
+                    BarMark(x: .value("Dia", summary.day),
+                            yStart: .value("Início", 0.0), yEnd: .value("Fim", 0.0))
+                        .foregroundStyle(Color.clear)
+                } else {
+                    ForEach(segments) { segment in
+                        BarMark(x: .value("Dia", summary.day),
+                                yStart: .value("Início", segment.lower),
+                                yEnd: .value("Fim", segment.upper))
+                            .foregroundStyle(store.color(for: segment.category))
+                            .accessibilityLabel("\(BudgetStore.formatDateShort(summary.date)), \(segment.category)")
+                            .accessibilityValue(brl(segment.amount))
+                    }
+                }
             }
             .chartXScale(domain: 0...(max(1, summaries.last?.day ?? 1) + 1))
             .chartXAxis {
@@ -174,7 +247,8 @@ private struct DailyHistoryView: View {
             }
             .chartYAxis(.hidden)
             .frame(height: 120)
-            .accessibilityLabel("Gastos por dia do mês selecionado")
+            .accessibilityLabel("Gastos por dia do mês selecionado e por categoria")
+            CategoryChartLegend(categories: Array(Set(summaries.flatMap { $0.expenses.map(\.category) })).sorted())
 
             if withExpenses.isEmpty {
                 Text("Nenhum lançamento neste mês.")
@@ -260,12 +334,21 @@ private struct FutureHistoryView: View {
                 Text("Em parcelas: \(brl(installments))").font(.caption).foregroundStyle(.secondary)
             }
             Chart(months) { summary in
-                BarMark(x: .value("Mês", summary.month, unit: .month),
-                        y: .value("Gastos previstos", summary.total))
-                    .foregroundStyle(insightsAccent)
-                    .cornerRadius(3)
-                    .accessibilityLabel(BudgetStore.formatMonthTitle(summary.month))
-                    .accessibilityValue(brl(summary.total))
+                let segments = CategoryChartSegment.grouped(summary.entries.map { ($0.category, $0.amount) })
+                if segments.isEmpty {
+                    BarMark(x: .value("Mês", summary.month, unit: .month),
+                            yStart: .value("Início", 0.0), yEnd: .value("Fim", 0.0))
+                        .foregroundStyle(Color.clear)
+                } else {
+                    ForEach(segments) { segment in
+                        BarMark(x: .value("Mês", summary.month, unit: .month),
+                                yStart: .value("Início", segment.lower),
+                                yEnd: .value("Fim", segment.upper))
+                            .foregroundStyle(store.color(for: segment.category))
+                            .accessibilityLabel("\(BudgetStore.formatMonthTitle(summary.month)), \(segment.category)")
+                            .accessibilityValue(brl(segment.amount))
+                    }
+                }
             }
             .chartXAxis {
                 AxisMarks(values: ticks) { _ in
@@ -276,7 +359,8 @@ private struct FutureHistoryView: View {
             .chartYAxis(.hidden)
             .frame(height: 120)
             .environment(\.locale, Locale(identifier: "pt_BR"))
-            .accessibilityLabel("Previsão de gastos por mês")
+            .accessibilityLabel("Previsão de gastos por mês e por categoria")
+            CategoryChartLegend(categories: Array(Set(months.flatMap { $0.entries.map(\.category) })).sorted())
 
             if total == 0 {
                 Text("Sem lançamentos futuros neste período.")

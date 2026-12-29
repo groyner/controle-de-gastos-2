@@ -23,6 +23,22 @@ final class BudgetStoreTests: XCTestCase {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testCategoryChartStacksAmountsWithoutChangingPeriodTotal() {
+        let segments = CategoryChartSegment.grouped([
+            (category: "Mercado", amount: 30.0),
+            (category: "Casa", amount: 20.0),
+            (category: "Mercado", amount: 10.0),
+            (category: "Transporte", amount: 25.5),
+            (category: "Sem gastos", amount: 0.0)
+        ])
+        XCTAssertEqual(segments.map(\.category), ["Casa", "Mercado", "Transporte"])
+        XCTAssertEqual(segments.map(\.amount), [20, 40, 25.5])
+        XCTAssertEqual(segments.map(\.lower), [0, 20, 60])
+        XCTAssertEqual(segments.map(\.upper), [20, 60, 85.5])
+        XCTAssertEqual(segments.last?.upper, 85.5)
+        XCTAssertTrue(CategoryChartSegment.grouped([]).isEmpty)
+    }
+
     func testSidebarSwipeOpensOnlyFromLeftEdgeAndClosesInReverse() {
         XCTAssertTrue(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: 90, height: 10)))
         XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 100, translation: CGSize(width: 90, height: 10)))

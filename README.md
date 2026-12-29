@@ -15,7 +15,7 @@ Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despe
 | **Compras pendentes** | Revisão das compras recebidas pelo Atalhos, com categorização, ajuste de valor/data, parcelamento, confirmação ou descarte. |
 | **Apple Pay** | Configuração, testes sem pagamento e diagnóstico da integração com o Atalhos. |
 
-Abra o menu lateral pelo botão no canto superior esquerdo ou deslizando da borda esquerda para a direita. O ícone de compras pendentes no canto superior direito mostra a quantidade a revisar, sem ocupar espaço com um aviso duplicado na tela inicial.
+Abra o menu lateral pelo botão no canto superior esquerdo ou deslizando da borda esquerda para a direita; o painel acompanha o dedo e pode ser fechado pelo gesto inverso. O ícone de compras pendentes no canto superior direito mostra a quantidade a revisar, sem ocupar espaço com um aviso duplicado na tela inicial.
 
 Os limites por categoria são opcionais e começam desativados. O valor pode ser definido e guardado antes de ativar a categoria; alertas de 75%, 90% e 100% só se aplicam às categorias ativas quando as notificações estão habilitadas.
 
@@ -23,7 +23,7 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Histórico de versões
 
-- **1.6:** formulário de novo gasto recolhível com preferência persistente e barra de progresso do limite mensal (verde, amarelo e vermelho); menu lateral preservado.
+- **1.6:** formulário de novo gasto recolhível com preferência persistente e barra de progresso do limite mensal (verde, amarelo e vermelho); menu lateral preservado, com abertura e fechamento acompanhando o dedo.
 - **1.5.1:** remove o aviso duplicado de compras pendentes da tela inicial, mantendo o contador superior.
 - **1.5:** separa compras pendentes e configuração do Apple Pay; adiciona Recorrentes ao menu lateral e recolhe as instruções e o diagnóstico.
 - **1.4:** gráficos com cores das categorias, atalhos Apple Pay e fila persistente para revisar compras depois.

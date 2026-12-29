@@ -12,6 +12,18 @@ enum SidebarSwipe {
     static func shouldClose(translation: CGSize) -> Bool {
         translation.width <= -65 && -translation.width > abs(translation.height) * 1.4
     }
+
+    /// Begin following a deliberate horizontal gesture without waiting
+    /// for the larger distance required to commit opening or closing.
+    static func canTrack(isOpen: Bool, startX: CGFloat, translation: CGSize) -> Bool {
+        guard abs(translation.width) > abs(translation.height) * 1.4 else { return false }
+        if isOpen { return translation.width < 0 }
+        return (0...44).contains(startX) && translation.width > 0
+    }
+
+    static func visibleWidth(menuWidth: CGFloat, isOpen: Bool, translation: CGFloat) -> CGFloat {
+        min(max((isOpen ? menuWidth : 0) + translation, 0), menuWidth)
+    }
 }
 
 struct ContentView: View {
@@ -33,6 +45,8 @@ struct ContentView: View {
     @State private var showCategoriesSheet = false
     @State private var page: Page = .home
     @State private var showMenu = false
+    @GestureState(resetTransaction: Transaction(animation: .easeInOut(duration: 0.22)))
+    private var drawerDrag: CGFloat? = nil
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
@@ -126,28 +140,45 @@ struct ContentView: View {
             .accessibilityHidden(showMenu)
             .allowsHitTesting(!showMenu)
 
-            if showMenu {
-                Color.black.opacity(0.55)
-                    .ignoresSafeArea()
-                    .onTapGesture { closeMenu() }
-                    .accessibilityHidden(true)
-                    .transition(.opacity)
-                    .zIndex(1)
+            // Keep the drawer mounted so it can follow the finger continuously.
+            GeometryReader { geometry in
+                let width = min(310, geometry.size.width * 0.84)
+                let visible = SidebarSwipe.visibleWidth(menuWidth: width, isOpen: showMenu, translation: drawerDrag ?? 0)
+                let fraction = width > 0 ? Double(visible / width) : 0
 
-                GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Color.black.opacity(0.55 * fraction)
+                        .ignoresSafeArea()
+                        .onTapGesture { closeMenu() }
+                        .accessibilityHidden(true)
+
                     sidebar
-                        .frame(width: min(310, geometry.size.width * 0.84))
+                        .frame(width: width)
                         .frame(maxHeight: .infinity, alignment: .topLeading)
                         .background(bgColor.ignoresSafeArea(edges: .vertical))
-                        .shadow(color: .black.opacity(0.45), radius: 20, x: 8)
+                        .shadow(color: .black.opacity(0.45 * fraction), radius: 20, x: 8)
+                        .offset(x: visible - width)
+                        .opacity(visible > 0 ? 1 : 0)
                 }
-                .transition(.move(edge: .leading))
-                .zIndex(2)
             }
+            .allowsHitTesting(showMenu)
+            .accessibilityHidden(!showMenu)
+            .zIndex(2)
         }
         .contentShape(Rectangle())
         .simultaneousGesture(
-            DragGesture(minimumDistance: 20, coordinateSpace: .global)
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .updating($drawerDrag) { value, state, transaction in
+                    if state != nil || SidebarSwipe.canTrack(
+                        isOpen: showMenu,
+                        startX: value.startLocation.x,
+                        translation: value.translation
+                    ) {
+                        // Do not animate intermediate positions: the drawer tracks the finger.
+                        transaction.animation = nil
+                        state = value.translation.width
+                    }
+                }
                 .onEnded { value in
                     if showMenu {
                         if SidebarSwipe.shouldClose(translation: value.translation) {

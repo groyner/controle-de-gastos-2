@@ -87,6 +87,16 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertTrue(SidebarSwipe.shouldClose(translation: CGSize(width: -90, height: 10)))
         XCTAssertFalse(SidebarSwipe.shouldClose(translation: CGSize(width: -75, height: 100)))
         XCTAssertFalse(SidebarSwipe.shouldClose(translation: CGSize(width: 90, height: 10)))
+
+        XCTAssertTrue(SidebarSwipe.canTrack(isOpen: false, startX: 10, translation: CGSize(width: 12, height: 1)))
+        XCTAssertFalse(SidebarSwipe.canTrack(isOpen: false, startX: 100, translation: CGSize(width: 12, height: 1)))
+        XCTAssertFalse(SidebarSwipe.canTrack(isOpen: false, startX: 10, translation: CGSize(width: 12, height: 40)))
+        XCTAssertTrue(SidebarSwipe.canTrack(isOpen: true, startX: 120, translation: CGSize(width: -15, height: 1)))
+        XCTAssertEqual(SidebarSwipe.visibleWidth(menuWidth: 300, isOpen: false, translation: 100), 100)
+        XCTAssertEqual(SidebarSwipe.visibleWidth(menuWidth: 300, isOpen: false, translation: 350), 300)
+        XCTAssertEqual(SidebarSwipe.visibleWidth(menuWidth: 300, isOpen: false, translation: -10), 0)
+        XCTAssertEqual(SidebarSwipe.visibleWidth(menuWidth: 300, isOpen: true, translation: -100), 200)
+        XCTAssertEqual(SidebarSwipe.visibleWidth(menuWidth: 300, isOpen: true, translation: -350), 0)
     }
 
     func testFutureHistoryExcludesPastAndProjectsInstallmentsAndRecurringWithoutWriting() {

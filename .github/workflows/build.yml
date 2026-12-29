@@ -60,14 +60,14 @@ jobs:
           APP="app-groups/Payload/ControleDeGastos.app"
           EXT="$APP/PlugIns/GastosWidgetExtension.appex"
           test -d "$EXT"
-          brew install ldid
-          # Embed the declared entitlements in placeholder signatures for
-          # compatible sideloaders. This does not authorize their use on iOS;
-          # the installer must obtain valid Apple provisioning profiles.
-          ldid -SWidget/GastosWidget.entitlements "$EXT/GastosWidgetExtension"
-          ldid -SApp/GastosApp.entitlements "$APP/ControleDeGastos"
-          for executable in "$APP/ControleDeGastos" "$EXT/GastosWidgetExtension"; do
-            ldid -e "$executable" > entitlements-check.plist
+          # XcodeGen regenerates both entitlement files from project.yml.
+          for file in App/GastosApp.entitlements Widget/GastosWidget.entitlements; do
+            /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' "$file" | grep -Fx group.com.controle.gastos
+          done
+          codesign --force --sign - --entitlements Widget/GastosWidget.entitlements --generate-entitlement-der "$EXT"
+          codesign --force --sign - --entitlements App/GastosApp.entitlements --generate-entitlement-der "$APP"
+          for bundle in "$APP" "$EXT"; do
+            codesign --display --entitlements - --xml "$bundle" > entitlements-check.plist
             plutil -lint entitlements-check.plist
             /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' entitlements-check.plist | grep -Fx group.com.controle.gastos
           done

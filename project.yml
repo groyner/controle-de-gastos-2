@@ -13,6 +13,9 @@ targets:
       - path: Shared
     entitlements:
       path: App/GastosApp.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.controle.gastos
     info:
       path: App/Info.plist
       properties:
@@ -48,6 +51,9 @@ targets:
       - path: Shared
     entitlements:
       path: Widget/GastosWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.controle.gastos
     info:
       path: Widget/Info.plist
       properties:

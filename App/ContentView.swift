@@ -700,25 +700,6 @@ struct ContentView: View {
         ScrollView {
             VStack(spacing: 18) {
                 monthNavigation
-                if !intentRouter.queuedExpenses.isEmpty {
-                    Button {
-                        focusedField = false
-                        page = .pendingPurchases
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "creditcard.fill")
-                            Text(intentRouter.queuedExpenses.count == 1 ? "1 compra pendente" : "\(intentRouter.queuedExpenses.count) compras pendentes")
-                                .font(.subheadline.weight(.semibold))
-                            Spacer()
-                            Text("Revisar").font(.caption.weight(.semibold))
-                            Image(systemName: "chevron.right").font(.caption)
-                        }
-                        .foregroundStyle(accentButton)
-                        .padding(12)
-                        .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(.plain)
-                }
                 monthOverview
                 expenseForm
                 expenseList

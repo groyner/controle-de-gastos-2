@@ -1072,6 +1072,8 @@ struct ApplePayConfirmSheet: View {
     let onIgnored: () -> Void
     let onSaved: (Date) -> Void
 
+    private enum Field { case amount, merchant }
+    @FocusState private var focusedField: Field?
     @State private var amountText: String
     @State private var titleText: String
     @State private var categoryName: String
@@ -1097,6 +1099,29 @@ struct ApplePayConfirmSheet: View {
         _date = State(initialValue: pending.receivedAt)
     }
 
+    private func reviewField(_ placeholder: String, text: Binding<String>, field: Field) -> some View {
+        let canClear = focusedField == field && !text.wrappedValue.isEmpty
+        return TextField(placeholder, text: text)
+            .focused($focusedField, equals: field)
+            .padding(.trailing, canClear ? 44 : 0)
+            .overlay(alignment: .trailing) {
+                if canClear {
+                    Button {
+                        text.wrappedValue = ""
+                        focusedField = field
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(field == .amount ? "Limpar valor" : "Limpar estabelecimento")
+                }
+            }
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -1104,14 +1129,14 @@ struct ApplePayConfirmSheet: View {
 
                 Form {
                     Section(pending.isTest ? "Teste local (sem registro)" : "Compra recebida pelo atalho") {
-                        TextField("Valor (ex.: 25,90)", text: $amountText)
+                        reviewField("Valor (ex.: 25,90)", text: $amountText, field: .amount)
                             .keyboardType(.decimalPad)
                         if WalletAmountParser.parse(amountText) == nil {
                             Text("Confira o valor recebido ou digite o valor correto.")
                                 .font(.caption).foregroundStyle(.orange)
                         }
 
-                        TextField("Estabelecimento / Descrição", text: $titleText)
+                        reviewField("Estabelecimento / Descrição", text: $titleText, field: .merchant)
 
                         Picker("Categoria", selection: $categoryName) {
                             ForEach(store.categories) { cat in

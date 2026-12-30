@@ -46,13 +46,14 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/ControleDeGastos.app Payload/
-          zip -r ControleDeGastos.ipa Payload
+          VERSION=$(plutil -extract CFBundleShortVersionString raw Payload/ControleDeGastos.app/Info.plist)
+          zip -r "Bolso-v${VERSION}.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ControleDeGastos-IPA
-          path: ControleDeGastos.ipa
+          name: Bolso-IPA
+          path: Bolso-v*.ipa
 
       - name: Run essential budget tests (full suite optional)
         if: ${{ !cancelled() && steps.build_app.outcome == 'success' }}
@@ -83,6 +84,7 @@ jobs:
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testSidebarReleaseTrajectory
               -only-testing:SidebarUITests/SidebarTests/testEdgeSwipeAndMenuButton
+              -only-testing:SidebarUITests/ReviewTests/testClearFocusedField
             )
           else
             echo "Running full regression suite"
@@ -106,7 +108,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: ControleDeGastos-IPA
+          name: Bolso-IPA
           path: dist
 
       - name: Verify packages and prepare release notes
@@ -119,17 +121,18 @@ jobs:
           import os, pathlib, plistlib, re, zipfile
           path = pathlib.Path("dist")
           versions = []
-          for file in [path / "ControleDeGastos.ipa"]:
-              with zipfile.ZipFile(file) as ipa:
-                  assert ipa.testzip() is None, file
-                  names = [n for n in ipa.namelist() if n.startswith("Payload/") and (n.endswith(".app/Info.plist") or n.endswith(".appex/Info.plist"))]
-                  assert len(names) == 2, names
-                  for name in names:
-                      p = plistlib.loads(ipa.read(name))
-                      versions.append((p["CFBundleShortVersionString"], p["CFBundleVersion"]))
+          file, = path.glob("*.ipa")
+          with zipfile.ZipFile(file) as ipa:
+              assert ipa.testzip() is None, file
+              names = [n for n in ipa.namelist() if n.startswith("Payload/") and (n.endswith(".app/Info.plist") or n.endswith(".appex/Info.plist"))]
+              assert len(names) == 2, names
+              for name in names:
+                  p = plistlib.loads(ipa.read(name))
+                  versions.append((p["CFBundleShortVersionString"], p["CFBundleVersion"]))
           assert len(set(versions)) == 1, versions
           version, build = versions[0]
           assert re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version), version
+          assert file.name == f"Bolso-v{version}.ipa", file
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print("version=" + version, file=out)
               print("tag=v" + version, file=out)
@@ -140,10 +143,10 @@ jobs:
               "",
               match.group(1) if match else "Atualização do Bolso para iOS.",
               "",
-              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e oito testes essenciais aprovados.",
+              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e nove testes essenciais aprovados.",
               "",
               "## Download",
-              "- **ControleDeGastos.ipa**: arquivo para instalação com Sideloadly.",
+              f"- **{file.name}**: arquivo para instalação com Sideloadly.",
               "- **SHA256SUMS.txt**: verificação de integridade dos arquivos.",
               "",
               "O IPA precisa ser assinado pelo instalador. Atualize sem desinstalar a versão anterior, com a mesma conta e bundle ID. Faça backup JSON antes de trocar de instalador.",
@@ -152,7 +155,7 @@ jobs:
           ]
           pathlib.Path("release-notes.md").write_text("\n".join(notes) + "\n")
           PY
-          (cd dist && sha256sum ControleDeGastos.ipa > SHA256SUMS.txt)
+          (cd dist && sha256sum Bolso-v*.ipa > SHA256SUMS.txt)
 
       - name: Publish a new version once
         env:
@@ -171,7 +174,7 @@ jobs:
             exit 0
           fi
           gh release create "$TAG" \
-            dist/ControleDeGastos.ipa \
+            "dist/Bolso-${TAG}.ipa" \
             dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

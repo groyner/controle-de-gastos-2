@@ -2,7 +2,7 @@
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.7.1** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.7.2** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
@@ -23,6 +23,7 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Histórico de versões
 
+- **1.7.2:** ao revisar uma compra recebida pelo Atalhos, toque no valor ou no estabelecimento para mostrar o X. Ele limpa só o campo selecionado e mantém o teclado aberto para digitar a correção.
 - **1.7.1:** o menu lateral termina de abrir ou fechar a partir do ponto em que você solta o dedo. Uma linha grafite discreta acompanha a borda direita do menu.
 - **1.7:** o Controle de Gastos agora se chama Bolso. O novo ícone acompanha a aparência clara, escura ou tingida da Tela de Início em versões compatíveis do iOS. Os identificadores do app e do widget continuam os mesmos.
 - **1.6.2:** no menu lateral, em Ajustes, ative Preto OLED para usar fundos pretos e cartões grafite. A opção vem desligada, tem efeito imediato e fica salva neste aparelho.
@@ -51,9 +52,9 @@ Se a ação não aparecer em Atalhos, abra o aplicativo instalado pelo menos uma
 
 ## Compilação e instalação
 
-O workflow **Build IPA** usa XcodeGen e Xcode e gera um único artefato, `ControleDeGastos-IPA`, com o arquivo `ControleDeGastos.ipa` sem assinatura. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
+O workflow **Build IPA** usa XcodeGen e Xcode e gera um único artefato, `Bolso-IPA`, com um arquivo sem assinatura nomeado pela versão do app, como `Bolso-v1.7.2.ipa`. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
 
-Por padrão, as compilações executam seis testes de dados e compras pendentes e duas verificações do menu (trajetória e gesto no simulador). A suíte completa continua disponível manualmente: em Actions → Build IPA → Run workflow, marque `full_tests`.
+Por padrão, as compilações executam seis testes de dados e compras pendentes, duas verificações do menu e um teste de edição da compra pendente no simulador. A suíte completa continua disponível manualmente: em Actions → Build IPA → Run workflow, marque `full_tests`.
 
 As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com o IPA e seu hash SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
 

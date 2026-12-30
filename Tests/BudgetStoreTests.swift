@@ -78,6 +78,37 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertTrue(CategoryChartSegment.grouped([]).isEmpty)
     }
 
+    func testMerchantCategorySuggestions() {
+        let available = CategoryItem.defaults.map(\.name)
+        var category = MerchantCategory(fallback: "Casa")
+        let cases = [
+            ("POSTO", "Transporte"), ("Posto de gasolina", "Transporte"),
+            ("UBER *TRIP", "Transporte"), ("Táxi", "Transporte"), ("99", "Transporte"),
+            ("PADARIA São José", "Alimentação"), ("Restaurante", "Alimentação"),
+            ("Uber Eats", "Alimentação"), ("Cinemark", "Lazer"), ("CINÉPOLIS", "Lazer"),
+            ("Posto de Saúde", "Saúde"), ("Farmácia", "Saúde"), ("iFood Mercado", "Mercado"),
+            ("ObraMax", "Obra"), ("OBRA MAX - SP", "Obra"), ("Leroy-Merlin", "Obra"),
+            ("Materiais de Construção", "Obra"), ("C&C", "Obra"), ("Correios", "Outros"),
+            ("Loja 199", "Casa"), ("Uberlândia", "Casa"), ("Ferramentas", "Casa"),
+            ("Mercado Pago", "Casa"), ("Loja desconhecida", "Casa")
+        ]
+        for (merchant, expected) in cases {
+            category.update(merchant: merchant, available: available)
+            XCTAssertEqual(category.name, expected, merchant)
+        }
+        var other = MerchantCategory(fallback: "Lazer")
+        other.update(merchant: "Sabesp", available: available)
+        XCTAssertEqual(other.name, "Casa")
+        category.update(merchant: "Posto de Saúde", available: ["Casa", "Transporte"])
+        XCTAssertEqual(category.name, "Casa")
+        category.update(merchant: "Obramax", available: available)
+        category.update(merchant: "", available: available)
+        XCTAssertEqual(category.name, "Obra")
+        category.select("Mercado")
+        category.update(merchant: "Uber", available: available)
+        XCTAssertEqual(category.name, "Mercado")
+    }
+
     func testSidebarReleaseTrajectory() {
         let width: CGFloat = 310
         for opening in [true, false] {

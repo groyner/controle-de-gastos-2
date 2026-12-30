@@ -1076,7 +1076,7 @@ struct ApplePayConfirmSheet: View {
     @FocusState private var focusedField: Field?
     @State private var amountText: String
     @State private var titleText: String
-    @State private var categoryName: String
+    @State private var category: MerchantCategory
     @State private var date: Date = Date()
     @State private var installments: Int = 1
 
@@ -1095,7 +1095,7 @@ struct ApplePayConfirmSheet: View {
         self.onSaved = onSaved
         _amountText = State(initialValue: pending.amountText)
         _titleText = State(initialValue: pending.title)
-        _categoryName = State(initialValue: defaultCategory)
+        _category = State(initialValue: MerchantCategory(fallback: defaultCategory))
         _date = State(initialValue: pending.receivedAt)
     }
 
@@ -1138,7 +1138,10 @@ struct ApplePayConfirmSheet: View {
 
                         reviewField("Estabelecimento / Descrição", text: $titleText, field: .merchant)
 
-                        Picker("Categoria", selection: $categoryName) {
+                        Picker("Categoria", selection: Binding(
+                            get: { category.name },
+                            set: { category.select($0) }
+                        )) {
                             ForEach(store.categories) { cat in
                                 Text(cat.name).tag(cat.name)
                             }
@@ -1156,6 +1159,9 @@ struct ApplePayConfirmSheet: View {
                     .listRowBackground(appearance.card)
                 }
                 .scrollContentBackground(.hidden)
+            }
+            .onChange(of: titleText, initial: true) { _, title in
+                category.update(merchant: title, available: store.categories.map(\.name))
             }
             .navigationTitle("Incluir gasto?")
             .navigationBarTitleDisplayMode(.inline)
@@ -1187,7 +1193,7 @@ struct ApplePayConfirmSheet: View {
             title: titleText,
             totalAmount: value,
             date: date,
-            category: categoryName,
+            category: category.name,
             installments: installments
         )
         onSaved(date)

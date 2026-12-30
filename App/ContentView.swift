@@ -80,6 +80,7 @@ struct ContentView: View {
     @State private var editingExpense: Expense? = nil
     @State private var showCategoriesSheet = false
     @State private var page: Page = .home
+    @AppStorage(MerchantLookup.preference) private var onlineLookup = false
     @State private var drawer = SidebarPosition()
     @GestureState private var gestureActive = false
     @Environment(\.displayScale) private var displayScale
@@ -418,6 +419,18 @@ struct ContentView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .tint(accentButton)
+                .padding(12)
+                .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle("Consultar estabelecimentos online", isOn: $onlineLookup)
+                        .font(.subheadline.weight(.semibold))
+                        .tint(accentButton)
+                    Text("Se o Bolso não reconhecer a compra, envia apenas o nome do estabelecimento ao Mapas da Apple para sugerir uma categoria.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 .padding(12)
                 .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
 
@@ -1072,6 +1085,7 @@ struct ApplePayConfirmSheet: View {
     let onIgnored: () -> Void
     let onSaved: (Date) -> Void
 
+    @AppStorage(MerchantLookup.preference) private var onlineLookup = false
     private enum Field { case amount, merchant }
     @FocusState private var focusedField: Field?
     @State private var amountText: String
@@ -1097,6 +1111,10 @@ struct ApplePayConfirmSheet: View {
         _titleText = State(initialValue: pending.title)
         _category = State(initialValue: MerchantCategory(fallback: defaultCategory))
         _date = State(initialValue: pending.receivedAt)
+    }
+
+    private var searchName: String? {
+        category.query(enabled: onlineLookup && !pending.isTest && focusedField != .merchant)
     }
 
     private func reviewField(_ placeholder: String, text: Binding<String>, field: Field) -> some View {
@@ -1162,6 +1180,15 @@ struct ApplePayConfirmSheet: View {
             }
             .onChange(of: titleText, initial: true) { _, title in
                 category.update(merchant: title, available: store.categories.map(\.name))
+            }
+            .task(id: searchName) { [query = searchName] in
+                guard let query else { return }
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                guard query == searchName,
+                      let suggestion = await MerchantLookup.suggestion(for: query, search: MerchantLookup.appleMaps),
+                      !Task.isCancelled, query == searchName,
+                      query == titleText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+                category.apply(suggestion, for: query, available: store.categories.map(\.name))
             }
             .navigationTitle("Incluir gasto?")
             .navigationBarTitleDisplayMode(.inline)

@@ -3,6 +3,7 @@ import Foundation
 struct MerchantCategory {
     private let fallback: String
     private(set) var name: String
+    private var unresolved: String?
     private var manuallySelected = false
 
     init(fallback: String) {
@@ -13,18 +14,36 @@ struct MerchantCategory {
     mutating func select(_ category: String) {
         name = category
         manuallySelected = true
+        unresolved = nil
     }
 
     mutating func update(merchant: String, available: [String]) {
         guard !manuallySelected else { return }
+        unresolved = nil
         let key = Self.normalize(merchant)
         // Clearing the text alone should not change any other field.
         guard !key.isEmpty else { return }
         let match = merchant.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "C&C" ? "obra" : Self.match(key)
+        if match == nil { unresolved = merchant.trimmingCharacters(in: .whitespacesAndNewlines) }
         name = available.first { Self.normalize($0) == match } ?? fallback
     }
 
-    private static func normalize(_ text: String) -> String {
+    func query(enabled: Bool) -> String? {
+        guard enabled, let text = unresolved, (3...80).contains(text.count),
+              text.filter({ $0.isLetter }).count >= 3,
+              text.allSatisfy({ $0.isLetter || " .&'-".contains($0) }) else { return nil }
+        return text
+    }
+
+    mutating func apply(_ suggestion: String, for query: String, available: [String]) {
+        guard !manuallySelected, unresolved == query,
+              let existing = available.first(where: { Self.normalize($0) == Self.normalize(suggestion) })
+        else { return }
+        name = existing
+        unresolved = nil
+    }
+
+    static func normalize(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pt_BR"))
             .components(separatedBy: CharacterSet.alphanumerics.inverted)
             .filter { !$0.isEmpty }.joined(separator: " ")

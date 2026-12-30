@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import MapKit
 @testable import ControleDeGastos
 
 final class BudgetStoreTests: XCTestCase {
@@ -76,6 +77,46 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertEqual(segments.map(\.upper), [20, 60, 85.5])
         XCTAssertEqual(segments.last?.upper, 85.5)
         XCTAssertTrue(CategoryChartSegment.grouped([]).isEmpty)
+    }
+
+    @MainActor
+    func testOptionalMerchantLookup() async throws {
+        let available = CategoryItem.defaults.map(\.name)
+        var selection = MerchantCategory(fallback: "Casa")
+        selection.update(merchant: "Obra Max", available: available)
+        XCTAssertNil(selection.query(enabled: true))
+        selection.update(merchant: "Nome 123456", available: available)
+        XCTAssertNil(selection.query(enabled: true))
+        selection.update(merchant: "Flor do Sul", available: available)
+        XCTAssertNil(selection.query(enabled: false))
+        let query = try XCTUnwrap(selection.query(enabled: true))
+        let result = await MerchantLookup.suggestion(for: query) { name in
+            XCTAssertEqual(name, "Flor do Sul")
+            return [.init(name: "FLOR DO SUL", kind: .bakery)]
+        }
+        let answer = try XCTUnwrap(result)
+        var accepted = selection
+        accepted.apply(answer, for: query, available: available)
+        XCTAssertEqual(accepted.name, "Alimentação")
+        var edited = selection
+        edited.update(merchant: "Cinemark", available: available)
+        edited.apply(answer, for: query, available: available)
+        XCTAssertEqual(edited.name, "Lazer")
+        selection.select("Obra")
+        selection.apply(answer, for: query, available: available)
+        XCTAssertEqual(selection.name, "Obra")
+        let ambiguous = await MerchantLookup.suggestion(for: query) { name in
+            [.init(name: name, kind: .cafe), .init(name: name, kind: .hospital)]
+        }
+        XCTAssertNil(ambiguous)
+        let different = await MerchantLookup.suggestion(for: query) { _ in
+            [.init(name: "Flor do Norte", kind: .hospital)]
+        }
+        XCTAssertNil(different)
+        let offline = await MerchantLookup.suggestion(for: query) { _ in
+            throw URLError(.notConnectedToInternet)
+        }
+        XCTAssertNil(offline)
     }
 
     func testMerchantCategorySuggestions() {

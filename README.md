@@ -21,9 +21,15 @@ Os limites por categoria são opcionais e começam desativados. O valor pode ser
 
 O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O widget mostra gastos e limite quando o compartilhamento de dados com a extensão está disponível; caso contrário, apresenta um aviso.
 
+## Sugestões de categoria
+
+Ao revisar uma compra pendente, o Bolso usa regras locais para as oito categorias padrão, incluindo ObraMax em Obra. A escolha manual prevalece. Sem correspondência, vale a categoria inicial.
+
+Em **Menu → Ajustes → Consultar estabelecimentos online**, você pode permitir a consulta ao Mapas da Apple. A opção vem desligada. Somente após ativá-la, o Bolso envia apenas o nome de um estabelecimento não reconhecido durante a revisão, sem valor, cartão, data, histórico ou localização. Nomes com números ou caracteres suspeitos ficam de fora. A busca aguarda o fim da edição do nome e só aceita nomes equivalentes com segmento claro. Sem rede ou em caso de dúvida, mantém a categoria local.
+
 ## Histórico de versões
 
-- **1.7.2:** ao revisar uma compra recebida pelo Atalhos, toque no valor ou no estabelecimento para mostrar o X. Ele limpa só o campo selecionado e mantém o teclado aberto para digitar a correção. O Bolso também sugere a categoria pelo nome do estabelecimento no próprio aparelho, respeitando sua escolha manual.
+- **1.7.2:** ao revisar uma compra recebida pelo Atalhos, toque no valor ou no estabelecimento para mostrar o X. Ele limpa só o campo selecionado e mantém o teclado aberto para digitar a correção. O Bolso também sugere a categoria pelo nome do estabelecimento no próprio aparelho, respeitando sua escolha manual. A consulta ao Mapas da Apple é opcional e vem desligada.
 - **1.7.1:** o menu lateral termina de abrir ou fechar a partir do ponto em que você solta o dedo. Uma linha grafite discreta acompanha a borda direita do menu.
 - **1.7:** o Controle de Gastos agora se chama Bolso. O novo ícone acompanha a aparência clara, escura ou tingida da Tela de Início em versões compatíveis do iOS. Os identificadores do app e do widget continuam os mesmos.
 - **1.6.2:** no menu lateral, em Ajustes, ative Preto OLED para usar fundos pretos e cartões grafite. A opção vem desligada, tem efeito imediato e fica salva neste aparelho.
@@ -54,7 +60,7 @@ Se a ação não aparecer em Atalhos, abra o aplicativo instalado pelo menos uma
 
 O workflow **Build IPA** usa XcodeGen e Xcode e gera um único artefato, `Bolso-IPA`, com um arquivo sem assinatura nomeado pela versão do app, como `Bolso-v1.7.2.ipa`. O instalador ainda precisa assinar o app. A variante experimental AppGroups deixou de ser gerada; os builds antigos permanecem como histórico.
 
-Por padrão, as compilações executam seis testes de dados e compras pendentes, duas verificações do menu , um teste de sugestão de categoria e um de edição da compra pendente no simulador. A suíte completa continua disponível manualmente: em Actions → Build IPA → Run workflow, marque `full_tests`.
+Por padrão, as compilações executam seis testes de dados e compras pendentes, duas verificações do menu , dois testes de sugestão de categoria e um de edição da compra pendente no simulador. A suíte completa continua disponível manualmente: em Actions → Build IPA → Run workflow, marque `full_tests`.
 
 As versões aprovadas nos testes são publicadas na aba [Releases](https://github.com/groyner/controle-de-gastos-2/releases), com o IPA e seu hash SHA-256. Também é possível baixar uma compilação específica: na aba [Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml), abra a compilação concluída com sucesso mais recente e baixe o artefato desejado. Extraia o arquivo ZIP para obter o IPA.
 

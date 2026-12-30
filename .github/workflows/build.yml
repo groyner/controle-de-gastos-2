@@ -84,6 +84,7 @@ jobs:
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testSidebarReleaseTrajectory
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testMerchantCategorySuggestions
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testOptionalMerchantLookup
               -only-testing:SidebarUITests/SidebarTests/testEdgeSwipeAndMenuButton
               -only-testing:SidebarUITests/ReviewTests/testClearFocusedField
             )
@@ -144,7 +145,7 @@ jobs:
               "",
               match.group(1) if match else "Atualização do Bolso para iOS.",
               "",
-              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e dez testes essenciais aprovados.",
+              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e onze testes essenciais aprovados.",
               "",
               "## Download",
               f"- **{file.name}**: arquivo para instalação com Sideloadly.",

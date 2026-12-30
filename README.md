@@ -2,7 +2,7 @@
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.6.1** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.6.2** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
@@ -23,6 +23,7 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Histórico de versões
 
+- **1.6.2:** no menu lateral, em Ajustes, ative Preto OLED para usar fundos pretos e cartões grafite. A opção vem desligada, tem efeito imediato e fica salva neste aparelho.
 - **1.6.1:** abra o menu lateral e confira a versão e o número da compilação instalada no rodapé.
 - **1.6:** formulário de novo gasto recolhível com preferência persistente e barra de progresso do limite mensal (verde, amarelo e vermelho); menu lateral preservado, com abertura e fechamento acompanhando o dedo.
 - **1.5.1:** remove o aviso duplicado de compras pendentes da tela inicial, mantendo o contador superior.

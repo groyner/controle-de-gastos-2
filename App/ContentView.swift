@@ -1,6 +1,28 @@
 import SwiftUI
 import AppIntents
 
+struct AppAppearance: DynamicProperty {
+    @AppStorage("appearance_oled_black") var oled = false
+
+    var background: Color {
+        oled ? .black : Color(red: 13/255, green: 17/255, blue: 28/255)
+    }
+
+    var card: Color {
+        oled ? Color(white: 0.11) : Color(red: 24/255, green: 30/255, blue: 48/255)
+    }
+}
+
+struct OLEDListBackground: ViewModifier {
+    private var appearance = AppAppearance()
+
+    func body(content: Content) -> some View {
+        content
+            .scrollContentBackground(appearance.oled ? .hidden : .automatic)
+            .background(appearance.oled ? Color.black : Color.clear)
+    }
+}
+
 /// Restrict opening to a deliberate horizontal swipe from the left edge,
 /// so chart interaction and ordinary vertical scrolling do not open the drawer.
 enum SidebarSwipe {
@@ -51,8 +73,7 @@ struct ContentView: View {
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
 
-    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
-    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private var appearance = AppAppearance()
     private let borderColor = Color.white.opacity(0.10)
     private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
 
@@ -117,7 +138,7 @@ struct ContentView: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            bgColor.ignoresSafeArea()
+            appearance.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
                 navigationHeader
@@ -155,7 +176,7 @@ struct ContentView: View {
                     sidebar
                         .frame(width: width)
                         .frame(maxHeight: .infinity, alignment: .topLeading)
-                        .background(bgColor.ignoresSafeArea(edges: .vertical))
+                        .background(appearance.background.ignoresSafeArea(edges: .vertical))
                         .shadow(color: .black.opacity(0.45 * fraction), radius: 20, x: 8)
                         .offset(x: visible - width)
                         .opacity(visible > 0 ? 1 : 0)
@@ -252,7 +273,7 @@ struct ContentView: View {
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 19, weight: .semibold))
                     .frame(width: 44, height: 44)
-                    .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                    .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Abrir menu")
@@ -271,11 +292,11 @@ struct ContentView: View {
                     Image(systemName: "tray.fill")
                         .font(.system(size: 19, weight: .semibold))
                         .frame(width: 44, height: 44)
-                        .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                        .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(alignment: .topTrailing) {
                             Text("\(intentRouter.queuedExpenses.count)")
                                 .font(.caption2.bold())
-                                .foregroundStyle(bgColor)
+                                .foregroundStyle(appearance.background)
                                 .padding(4)
                                 .background(accentButton, in: Capsule())
                         }
@@ -291,7 +312,7 @@ struct ContentView: View {
         .foregroundStyle(Color.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(bgColor)
+        .background(appearance.background)
     }
 
     private var sidebar: some View {
@@ -310,7 +331,7 @@ struct ContentView: View {
                         Image(systemName: "xmark")
                             .font(.system(size: 14, weight: .semibold))
                             .frame(width: 44, height: 44)
-                            .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                            .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Fechar menu")
@@ -342,7 +363,7 @@ struct ContentView: View {
                             if destination == .pendingPurchases && !intentRouter.queuedExpenses.isEmpty {
                                 Text("\(intentRouter.queuedExpenses.count)")
                                     .font(.caption.bold())
-                                    .foregroundStyle(bgColor)
+                                    .foregroundStyle(appearance.background)
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(accentButton, in: Capsule())
@@ -356,13 +377,25 @@ struct ContentView: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(page == destination ? cardColor : Color.clear,
+                        .background(page == destination ? appearance.card : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 12))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(page == destination ? .isSelected : [])
                 }
+
+                Divider()
+                Text("AJUSTES")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Toggle(isOn: appearance.$oled) {
+                    Label("Preto OLED", systemImage: "moon.fill")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .tint(accentButton)
+                .padding(12)
+                .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
 
                 if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
@@ -397,7 +430,7 @@ struct ContentView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .frame(width: 38, height: 38)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
@@ -421,7 +454,7 @@ struct ContentView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Color.white)
                     .frame(width: 38, height: 38)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
@@ -456,7 +489,7 @@ struct ContentView: View {
                 .foregroundStyle(Color.white.opacity(0.65))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 5)
-                .background(cardColor)
+                .background(appearance.card)
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(borderColor, lineWidth: 1))
             }
@@ -499,7 +532,7 @@ struct ContentView: View {
                 .foregroundStyle(accentButton)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
-                .background(cardColor, in: RoundedRectangle(cornerRadius: 12))
+                .background(appearance.card, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(borderColor, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -524,7 +557,7 @@ struct ContentView: View {
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, 14)
                     .frame(height: 48)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
@@ -558,7 +591,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 48)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
@@ -574,7 +607,7 @@ struct ContentView: View {
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, 14)
                 .frame(height: 48)
-                .background(cardColor)
+                .background(appearance.card)
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 12)
@@ -588,7 +621,7 @@ struct ContentView: View {
                     .environment(\.locale, Locale(identifier: "pt_BR"))
                     .tint(accentButton)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
@@ -612,7 +645,7 @@ struct ContentView: View {
                     }
                     .padding(.horizontal, 14)
                     .frame(height: 48)
-                    .background(cardColor)
+                    .background(appearance.card)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12)
@@ -628,7 +661,7 @@ struct ContentView: View {
             } label: {
                 Text("Adicionar")
                     .font(.headline.weight(.semibold))
-                    .foregroundStyle(bgColor)
+                    .foregroundStyle(appearance.background)
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
                     .background(accentButton)
@@ -752,7 +785,7 @@ struct ContentView: View {
                                         .foregroundStyle(Color.white)
                                         .padding(.horizontal, 10)
                                         .frame(height: 30)
-                                        .background(cardColor)
+                                        .background(appearance.card)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 8)
@@ -769,7 +802,7 @@ struct ContentView: View {
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundStyle(Color.white.opacity(0.7))
                                         .frame(width: 30, height: 30)
-                                        .background(cardColor)
+                                        .background(appearance.card)
                                         .clipShape(RoundedRectangle(cornerRadius: 8))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 8)
@@ -932,6 +965,7 @@ private struct PendingPurchasesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
         .tint(accent)
         .onAppear { router.refreshInbox() }
     }
@@ -996,6 +1030,7 @@ private struct ApplePaySetupView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
         .tint(accent)
     }
 }
@@ -1016,8 +1051,7 @@ struct ApplePayConfirmSheet: View {
     @State private var date: Date = Date()
     @State private var installments: Int = 1
 
-    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
-    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private var appearance = AppAppearance()
     private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
     private let installmentOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 24]
 
@@ -1039,7 +1073,7 @@ struct ApplePayConfirmSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                bgColor.ignoresSafeArea()
+                appearance.background.ignoresSafeArea()
 
                 Form {
                     Section(pending.isTest ? "Teste local (sem registro)" : "Compra recebida pelo atalho") {
@@ -1067,7 +1101,7 @@ struct ApplePayConfirmSheet: View {
                         DatePicker("Data", selection: $date, displayedComponents: .date)
                             .environment(\.locale, Locale(identifier: "pt_BR"))
                     }
-                    .listRowBackground(cardColor)
+                    .listRowBackground(appearance.card)
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -1122,8 +1156,7 @@ struct EditExpenseSheet: View {
     @State private var categoryName: String
     @State private var date: Date
 
-    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
-    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private var appearance = AppAppearance()
     private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
 
     init(expense: Expense) {
@@ -1137,7 +1170,7 @@ struct EditExpenseSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                bgColor.ignoresSafeArea()
+                appearance.background.ignoresSafeArea()
 
                 Form {
                     Section("Detalhes") {
@@ -1158,7 +1191,7 @@ struct EditExpenseSheet: View {
                         DatePicker("Data", selection: $date, displayedComponents: .date)
                             .environment(\.locale, Locale(identifier: "pt_BR"))
                     }
-                    .listRowBackground(cardColor)
+                    .listRowBackground(appearance.card)
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -1209,14 +1242,13 @@ struct ManageCategoriesSheet: View {
     @State private var newColorHex: String = CategoryItem.defaultPalette[0]
     @State private var editingCategory: CategoryItem? = nil
 
-    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
-    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private var appearance = AppAppearance()
     private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
 
     var body: some View {
         NavigationStack {
             ZStack {
-                bgColor.ignoresSafeArea()
+                appearance.background.ignoresSafeArea()
 
                 List {
                     Section("Nova categoria") {
@@ -1250,7 +1282,7 @@ struct ManageCategoriesSheet: View {
                         }
                         .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    .listRowBackground(cardColor)
+                    .listRowBackground(appearance.card)
 
                     Section("Suas categorias (toque para editar)") {
                         ForEach(store.categories) { cat in
@@ -1277,7 +1309,7 @@ struct ManageCategoriesSheet: View {
                             }
                         }
                     }
-                    .listRowBackground(cardColor)
+                    .listRowBackground(appearance.card)
                 }
                 .scrollContentBackground(.hidden)
             }
@@ -1306,8 +1338,7 @@ struct EditCategorySheet: View {
     @State private var name: String
     @State private var colorHex: String
 
-    private let bgColor = Color(red: 13/255, green: 17/255, blue: 28/255)
-    private let cardColor = Color(red: 24/255, green: 30/255, blue: 48/255)
+    private var appearance = AppAppearance()
     private let accentButton = Color(red: 165/255, green: 180/255, blue: 252/255)
 
     init(category: CategoryItem) {
@@ -1319,7 +1350,7 @@ struct EditCategorySheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                bgColor.ignoresSafeArea()
+                appearance.background.ignoresSafeArea()
 
                 Form {
                     Section("Editar categoria") {
@@ -1343,7 +1374,7 @@ struct EditCategorySheet: View {
                             .padding(.vertical, 4)
                         }
                     }
-                    .listRowBackground(cardColor)
+                    .listRowBackground(appearance.card)
                 }
                 .scrollContentBackground(.hidden)
             }

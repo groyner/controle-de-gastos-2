@@ -3,7 +3,6 @@ import Charts
 import UniformTypeIdentifiers
 import UserNotifications
 
-private let insightsCard = Color(red: 24/255, green: 30/255, blue: 48/255)
 private let insightsAccent = Color(red: 165/255, green: 180/255, blue: 252/255)
 
 private func parsePositiveAmount(_ raw: String) -> Double? {
@@ -84,6 +83,7 @@ private struct MonthChartPoint: Identifiable {
 }
 
 struct BudgetDashboardCard: View {
+    private var appearance = AppAppearance()
     @EnvironmentObject var store: BudgetStore
     var month: Date
     @State private var period: HistoryPeriod = .monthly
@@ -193,7 +193,7 @@ struct BudgetDashboardCard: View {
             }
         }
         .padding(16)
-        .background(insightsCard, in: RoundedRectangle(cornerRadius: 16))
+        .background(appearance.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.10), lineWidth: 1))
     }
 }
@@ -477,6 +477,7 @@ private struct ForecastView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
     }
 
     private func forecastLine(_ title: String, amount: Double) -> some View {
@@ -540,6 +541,7 @@ struct RecurringExpensesView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
         .sheet(isPresented: $showAdd) {
             NewRecurringExpenseSheet()
                 .environmentObject(store)
@@ -591,6 +593,7 @@ private struct NewRecurringExpenseSheet: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .modifier(OLEDListBackground())
             .navigationTitle(rule == nil ? "Nova despesa fixa" : "Editar despesa fixa")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -728,6 +731,7 @@ private struct CategoryLimitsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
         .task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
             notificationStatus = settings.authorizationStatus
@@ -853,6 +857,7 @@ private struct BudgetBackupView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .modifier(OLEDListBackground())
         .fileExporter(isPresented: $showExporter, document: document, contentType: exportType, defaultFilename: exportName) { result in
             switch result {
             case .success:

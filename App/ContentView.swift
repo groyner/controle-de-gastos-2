@@ -323,7 +323,7 @@ struct ContentView: View {
                         Image(systemName: "creditcard.fill")
                             .font(.title2.weight(.semibold))
                             .foregroundStyle(accentButton)
-                        Text("Controle de Gastos")
+                        Text("Bolso")
                             .font(.title2.bold())
                     }
                     Spacer(minLength: 8)

@@ -1,8 +1,8 @@
-# Controle de Gastos (iOS)
+# Bolso (iOS)
 
 Aplicativo nativo para iPhone (SwiftUI, iOS 17 ou superior) para controlar despesas, acompanhar o orçamento mensal e planejar compromissos futuros.
 
-**Versão atual do código: 1.6.2** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
+**Versão atual do código: 1.7** · [Baixar IPA em Releases](https://github.com/groyner/controle-de-gastos-2/releases) · [Compilações no GitHub Actions](https://github.com/groyner/controle-de-gastos-2/actions/workflows/build.yml)
 
 ## Funcionalidades
 
@@ -23,6 +23,7 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Histórico de versões
 
+- **1.7:** o Controle de Gastos agora se chama Bolso. O novo ícone acompanha a aparência clara, escura ou tingida da Tela de Início em versões compatíveis do iOS. Os identificadores do app e do widget continuam os mesmos.
 - **1.6.2:** no menu lateral, em Ajustes, ative Preto OLED para usar fundos pretos e cartões grafite. A opção vem desligada, tem efeito imediato e fica salva neste aparelho.
 - **1.6.1:** abra o menu lateral e confira a versão e o número da compilação instalada no rodapé.
 - **1.6:** formulário de novo gasto recolhível com preferência persistente e barra de progresso do limite mensal (verde, amarelo e vermelho); menu lateral preservado, com abertura e fechamento acompanhando o dedo.
@@ -35,9 +36,9 @@ O aplicativo oferece exportação CSV de despesas e backup/restauração JSON. O
 
 ## Apple Pay / Carteira
 
-A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** foi projetada para funcionar em segundo plano: coloca a compra na fila persistente sem abrir o app. Ao abrir o Controle de Gastos, toque em **Compras pendentes** no menu lateral ou no ícone de bandeja com contador no canto superior direito para revisar, categorizar, parcelar, salvar ou ignorar. O lançamento usa a data em que foi recebido, que pode ser ajustada. O backup de gastos inclui lançamentos já confirmados; revise as pendências antes de mudar o instalador.
+A integração usa uma automação pessoal do app **Atalhos**, não leitura direta de notificações nem histórico bancário. A ação **Registrar Gasto** foi projetada para funcionar em segundo plano: coloca a compra na fila persistente sem abrir o app. Ao abrir o Bolso, toque em **Compras pendentes** no menu lateral ou no ícone de bandeja com contador no canto superior direito para revisar, categorizar, parcelar, salvar ou ignorar. O lançamento usa a data em que foi recebido, que pode ser ajustada. O backup de gastos inclui lançamentos já confirmados; revise as pendências antes de mudar o instalador.
 
-1. No menu lateral do Controle de Gastos, abra **Apple Pay** e toque em **Abrir confirmação de teste**. O teste local não cadastra gastos.
+1. No menu lateral do Bolso, abra **Apple Pay** e toque em **Abrir confirmação de teste**. O teste local não cadastra gastos.
 2. A tela Apple Pay possui o botão oficial para abrir os atalhos do aplicativo. Execute **Testar Apple Pay**, um atalho pronto que não salva dados. A ação **Registrar Gasto** também é fornecida automaticamente pelo app. A automação pessoal precisa ser configurada pelo usuário uma única vez.
 3. Abra Atalhos > Automação > + > Transação. Selecione os cartões da Carteira e Executar Imediatamente. Crie uma automação em branco e adicione Registrar Gasto.
 4. Se o iOS disponibilizar os dados da transação, associe o Valor da Entrada do Atalho ao campo Valor e o nome do comerciante à Descrição. A disponibilidade e os rótulos variam conforme o iOS e o cartão.

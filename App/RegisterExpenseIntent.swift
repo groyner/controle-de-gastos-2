@@ -136,7 +136,7 @@ final class PendingIntentRouter: ObservableObject {
 
 struct RegisterExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "Registrar Gasto"
-    static var description = IntentDescription("Guarda a compra para revisar e categorizar quando você abrir o Controle de Gastos.")
+    static var description = IntentDescription("Guarda a compra para revisar e categorizar quando você abrir o Bolso.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "Valor")

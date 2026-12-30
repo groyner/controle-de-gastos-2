@@ -134,9 +134,9 @@ jobs:
           readme = pathlib.Path("README.md").read_text()
           match = re.search(r"^- \*\*" + re.escape(version) + r":\*\* (.+)$", readme, re.M)
           notes = [
-              "# Controle de Gastos " + version,
+              "# Bolso " + version,
               "",
-              match.group(1) if match else "Atualização do Controle de Gastos para iOS.",
+              match.group(1) if match else "Atualização do Bolso para iOS.",
               "",
               "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e seis testes essenciais aprovados.",
               "",
@@ -173,6 +173,6 @@ jobs:
             dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Controle de Gastos $VERSION" \
+            --title "Bolso $VERSION" \
             --notes-file release-notes.md \
             --latest

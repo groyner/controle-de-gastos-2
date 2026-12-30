@@ -363,6 +363,14 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(page == destination ? .isSelected : [])
                 }
+
+                if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                   let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                    Divider()
+                    Text("Versão \(version) (\(build))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(20)
         }

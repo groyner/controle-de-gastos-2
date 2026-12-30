@@ -73,7 +73,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO
           )
           if [ "$FULL_TESTS" != "true" ]; then
-            echo "Running six essential data and Apple Pay tests"
+            echo "Running essential data, Apple Pay and sidebar tests"
             TEST_ARGS+=(
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testBackupRoundTripAndRejectInvalidBeforeMutation
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testLegacyMigrationPreservesExpensesAndLimitAndDoesNotOverwriteNewData
@@ -81,6 +81,8 @@ jobs:
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testCategoryLimitActivationIsIndependentAndPersists
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletQueuePersistsAcrossLaunchesAndOnlyRemovesReviewedItem
               -only-testing:ControleDeGastosTests/BudgetStoreTests/testWalletAmountParserHandlesBrazilianAndEnglishCurrencySafely
+              -only-testing:ControleDeGastosTests/BudgetStoreTests/testSidebarReleaseTrajectory
+              -only-testing:SidebarUITests/SidebarTests/testEdgeSwipeAndMenuButton
             )
           else
             echo "Running full regression suite"
@@ -138,7 +140,7 @@ jobs:
               "",
               match.group(1) if match else "Atualização do Bolso para iOS.",
               "",
-              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e seis testes essenciais aprovados.",
+              "Compilação e suíte completa de testes aprovadas." if os.environ.get("FULL_TESTS", "").lower() == "true" else "Compilação e oito testes essenciais aprovados.",
               "",
               "## Download",
               "- **ControleDeGastos.ipa**: arquivo para instalação com Sideloadly.",

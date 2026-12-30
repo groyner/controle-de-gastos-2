@@ -29,8 +29,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.controle.gastos
-        MARKETING_VERSION: "1.7"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "1.7.1"
+        CURRENT_PROJECT_VERSION: "16"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -40,6 +40,7 @@ targets:
     scheme:
       testTargets:
         - ControleDeGastosTests
+        - SidebarUITests
     dependencies:
       - target: GastosWidgetExtension
         embed: true
@@ -66,8 +67,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.controle.gastos.widget
-        MARKETING_VERSION: "1.7"
-        CURRENT_PROJECT_VERSION: "15"
+        MARKETING_VERSION: "1.7.1"
+        CURRENT_PROJECT_VERSION: "16"
         SWIFT_VERSION: "5.0"
 
   ControleDeGastosTests:
@@ -80,5 +81,19 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.controle.gastos.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+
+  SidebarUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ControleDeGastos
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.controle.gastos.sidebaruitests
+        TEST_TARGET_NAME: ControleDeGastos
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"

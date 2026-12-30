@@ -78,6 +78,34 @@ final class BudgetStoreTests: XCTestCase {
         XCTAssertTrue(CategoryChartSegment.grouped([]).isEmpty)
     }
 
+    func testSidebarReleaseTrajectory() {
+        let width: CGFloat = 310
+        for opening in [true, false] {
+            for distance: CGFloat in [190, 310, 350] {
+                var drawer = SidebarPosition(isOpen: !opening)
+                var positions = [drawer.visibleWidth(width)]
+                for step: CGFloat in [12, 85, distance] {
+                    drawer.drag = opening ? step : -step
+                    positions.append(drawer.visibleWidth(width))
+                }
+                let released = drawer.visibleWidth(width)
+                drawer.settle(open: opening)
+                XCTAssertNil(drawer.drag)
+                let target = drawer.visibleWidth(width)
+                XCTAssertEqual(target, opening ? width : 0)
+                // A saturated drag must not move even one point at release.
+                if distance >= width { XCTAssertEqual(released, target) }
+                positions.append(target)
+                for (before, after) in zip(positions, positions.dropFirst()) {
+                    XCTAssertTrue(opening ? after >= before : after <= before)
+                }
+            }
+            var cancelled = SidebarPosition(isOpen: !opening, drag: opening ? 50 : -50)
+            cancelled.settle(open: cancelled.isOpen)
+            XCTAssertEqual(cancelled.visibleWidth(width), opening ? 0 : width)
+        }
+    }
+
     func testSidebarSwipeOpensOnlyFromLeftEdgeAndClosesInReverse() {
         XCTAssertTrue(SidebarSwipe.shouldOpen(startX: 10, translation: CGSize(width: 90, height: 10)))
         XCTAssertFalse(SidebarSwipe.shouldOpen(startX: 100, translation: CGSize(width: 90, height: 10)))

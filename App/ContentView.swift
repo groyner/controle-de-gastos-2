@@ -48,6 +48,20 @@ enum SidebarSwipe {
     }
 }
 
+// The gesture lifetime must not reset the rendered offset before the snap.
+struct SidebarPosition {
+    var isOpen = false
+    var drag: CGFloat?
+
+    func visibleWidth(_ width: CGFloat) -> CGFloat {
+        SidebarSwipe.visibleWidth(menuWidth: width, isOpen: isOpen, translation: drag ?? 0)
+    }
+
+    mutating func settle(open: Bool) {
+        self = SidebarPosition(isOpen: open)
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var store: BudgetStore
     @Environment(\.scenePhase) private var scenePhase
@@ -66,9 +80,10 @@ struct ContentView: View {
     @State private var editingExpense: Expense? = nil
     @State private var showCategoriesSheet = false
     @State private var page: Page = .home
-    @State private var showMenu = false
-    @GestureState(resetTransaction: Transaction(animation: .easeInOut(duration: 0.22)))
-    private var drawerDrag: CGFloat? = nil
+    @State private var drawer = SidebarPosition()
+    @GestureState private var gestureActive = false
+    @Environment(\.displayScale) private var displayScale
+    private var showMenu: Bool { drawer.isOpen }
     @State private var showLimitAlert = false
     @State private var newLimitText = ""
     @FocusState private var focusedField: Bool
@@ -164,7 +179,7 @@ struct ContentView: View {
             // Keep the drawer mounted so it can follow the finger continuously.
             GeometryReader { geometry in
                 let width = min(310, geometry.size.width * 0.84)
-                let visible = SidebarSwipe.visibleWidth(menuWidth: width, isOpen: showMenu, translation: drawerDrag ?? 0)
+                let visible = drawer.visibleWidth(width)
                 let fraction = width > 0 ? Double(visible / width) : 0
 
                 ZStack(alignment: .leading) {
@@ -177,6 +192,13 @@ struct ContentView: View {
                         .frame(width: width)
                         .frame(maxHeight: .infinity, alignment: .topLeading)
                         .background(appearance.background.ignoresSafeArea(edges: .vertical))
+                        .overlay(alignment: .trailing) {
+                            Color(red: 52/255, green: 52/255, blue: 58/255)
+                                .frame(width: 1 / displayScale)
+                                .ignoresSafeArea(edges: .vertical)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
                         .shadow(color: .black.opacity(0.45 * fraction), radius: 20, x: 8)
                         .offset(x: visible - width)
                         .opacity(visible > 0 ? 1 : 0)
@@ -189,27 +211,29 @@ struct ContentView: View {
         .contentShape(Rectangle())
         .simultaneousGesture(
             DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                .updating($drawerDrag) { value, state, transaction in
-                    if state != nil || SidebarSwipe.canTrack(
+                .updating($gestureActive) { _, active, _ in active = true }
+                .onChanged { value in
+                    guard drawer.drag != nil || SidebarSwipe.canTrack(
                         isOpen: showMenu,
                         startX: value.startLocation.x,
                         translation: value.translation
-                    ) {
-                        // Do not animate intermediate positions: the drawer tracks the finger.
-                        transaction.animation = nil
-                        state = value.translation.width
-                    }
+                    ) else { return }
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { drawer.drag = value.translation.width }
                 }
                 .onEnded { value in
-                    if showMenu {
-                        if SidebarSwipe.shouldClose(translation: value.translation) {
-                            closeMenu()
-                        }
-                    } else if SidebarSwipe.shouldOpen(startX: value.startLocation.x, translation: value.translation) {
-                        openMenu()
-                    }
+                    guard drawer.drag != nil else { return }
+                    let open = showMenu
+                        ? !SidebarSwipe.shouldClose(translation: value.translation)
+                        : SidebarSwipe.shouldOpen(startX: value.startLocation.x, translation: value.translation)
+                    settleMenu(open: open)
                 }
         )
+        .onChange(of: gestureActive) { _, active in
+            // Cancelled gestures skip onEnded. A normal release already cleared drag.
+            if !active && drawer.drag != nil { settleMenu(open: showMenu) }
+        }
         .onAppear {
             syncSelectedCategory()
             intentRouter.refreshInbox()
@@ -237,7 +261,7 @@ struct ContentView: View {
                 if !pending.isTest { intentRouter.remove(id: pending.id) }
                 selectedMonth = savedDate
                 page = .pendingPurchases
-                showMenu = false
+                drawer.settle(open: false)
             }
             .environmentObject(store)
         }
@@ -410,15 +434,18 @@ struct ContentView: View {
         .foregroundStyle(Color.white)
     }
 
-    private func openMenu() {
-        guard !showMenu else { return }
-        focusedField = false
-        confirmingDeleteID = nil
-        withAnimation(.easeInOut(duration: 0.22)) { showMenu = true }
-    }
+    private func openMenu() { settleMenu(open: true) }
 
-    private func closeMenu() {
-        withAnimation(.easeInOut(duration: 0.22)) { showMenu = false }
+    private func closeMenu() { settleMenu(open: false) }
+
+    private func settleMenu(open: Bool) {
+        if open && !showMenu {
+            focusedField = false
+            confirmingDeleteID = nil
+        }
+        withAnimation(.easeInOut(duration: 0.22)) {
+            drawer.settle(open: open)
+        }
     }
 
     private var monthNavigation: some View {
